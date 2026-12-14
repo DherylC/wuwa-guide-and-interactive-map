@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 AGENTS.md
 public/data/v1/*
+docs/intent/*
+woowa-summary.json
