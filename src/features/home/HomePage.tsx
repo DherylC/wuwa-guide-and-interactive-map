@@ -1,0 +1,227 @@
+import { Link } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  ArrowRight,
+  ArrowSquareOut,
+  Compass,
+  Database,
+  GithubLogo,
+  MapTrifold,
+  ShieldCheck,
+  UsersThree,
+} from '@phosphor-icons/react';
+import { ShaderBackdrop } from '../../components/ui/ShaderBackdrop.tsx';
+import { db } from '../../db/schema.ts';
+import { useBetaMode } from '../../hooks/useBetaMode.ts';
+import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
+import { cn } from '../../lib/cn.ts';
+import { Type } from '../../styles/Type.ts';
+
+interface DataCredit {
+  name: string;
+  url: string;
+  docsUrl?: string;
+  docsLabel?: string;
+  role: string;
+  details: string;
+  icon: typeof Database;
+}
+
+const CREDITS: DataCredit[] = [
+  {
+    name: 'Encore API (encore.moe)',
+    url: 'https://encore.moe',
+    docsUrl: 'https://api-v2.encore.moe/_docs/scalar',
+    docsLabel: 'API Scalar Docs',
+    role: 'Primary Game Database & Assets',
+    details:
+      'Supplies Resonator stats & Lv. 1–10 Forte multipliers, Resonance Chains, Weapons, Echoes, Sonata Sets, Monsters (Lv. 1–120 curves), Items, Tower of Adversity, Whimpering Wastes, DP Matrix, FoTG, Achievements, Story Quests, Lore, Loading Screens, and .webp iconography.',
+    icon: Database,
+  },
+  {
+    name: 'Wuthering.gg (wuthering.gg)',
+    url: 'https://wuthering.gg/map',
+    role: 'Interactive Map Tiles & Pin Registry',
+    details:
+      'Powers multi-region Solaris-3 tile pyramids (Huanglong, Black Shores, Rinascita, Lahai-Roi, Mengzhou & sub-zones), calibrated map pin coordinates, and official map marker icons.',
+    icon: MapTrifold,
+  },
+  {
+    name: 'Kuro Games — Wuthering Waves',
+    url: 'https://wutheringwaves.kurogames.com',
+    role: 'Official Game IP & Worldbuilding',
+    details:
+      'All character artwork, game terminology, combat mechanics, and Solaris-3 world assets belong to Kuro Games. WooWa is a non-commercial community reference.',
+    icon: ShieldCheck,
+  },
+];
+
+export function HomePage() {
+  useDocumentMeta(
+    'WooWa — Wuthering Waves Guide, Build Planner & Solaris-3 Map',
+    'Community Wuthering Waves guide, Lv. 1-10 Forte multipliers, weapons, echoes, monsters, items, complete archive, and interactive Solaris-3 map.'
+  );
+
+  const { showBeta } = useBetaMode();
+
+  const counts = useLiveQuery(async () => {
+    const [resList, wpnList, echoList, monList, itemList] = await Promise.all([
+      db.resonators.toArray(),
+      db.weapons.toArray(),
+      db.echoes.toArray(),
+      db.monsters.toArray(),
+      db.items.toArray(),
+    ]);
+    const countVisible = <T extends { isBeta?: boolean }>(arr: T[]) =>
+      showBeta ? arr.length : arr.filter((x) => !x.isBeta).length;
+    return {
+      rCount: countVisible(resList),
+      wCount: countVisible(wpnList),
+      eCount: countVisible(echoList),
+      mCount: countVisible(monList),
+      iCount: countVisible(itemList),
+    };
+  }, [showBeta]);
+
+  return (
+    <div>
+      <section className="relative overflow-hidden border-b border-zinc-800">
+        <ShaderBackdrop
+          variant="hero"
+          colors={['#1e1b4b', '#b45309', '#0e7490', '#09090b']}
+        />
+
+        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20">
+          <div className="max-w-3xl space-y-5">
+            <h1 className={Type.displayHero}>
+              Tactical Wuthering Waves Archive & Solaris-3 Planner
+            </h1>
+            <p className={Type.heroSubtitle}>
+              Explore verified Encore Forte multipliers, character dossiers, build & Concerto rotation planners, weapons, Echoes, monsters, items, endgame archives, and a 16-region Solaris-3 map.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to="/resonators"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-amber-400 px-4 py-2.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-amber-300 sm:w-auto sm:py-2"
+              >
+                <UsersThree size={16} weight="bold" />
+                <span>Browse Resonators</span>
+                <ArrowRight size={15} />
+              </Link>
+              <Link
+                to="/map"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-zinc-700 bg-[#111114]/90 px-4 py-2.5 text-sm font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900 sm:w-auto sm:py-2"
+              >
+                <Compass size={16} />
+                <span>Open Map</span>
+              </Link>
+              <Link
+                to="/archive"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-zinc-700 bg-[#111114]/90 px-4 py-2.5 text-sm font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-900 sm:w-auto sm:py-2"
+              >
+                <span>Explore Full Archive</span>
+                <ArrowRight size={14} />
+              </Link>
+            </div>
+          </div>
+
+          <dl className="mt-10 grid grid-cols-2 divide-x divide-y divide-zinc-800/80 rounded-lg border border-zinc-800 bg-[#111114]/90 sm:grid-cols-5 sm:divide-y-0">
+            <div className="p-4">
+              <dt className={Type.label}>Resonators</dt>
+              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.rCount ?? '—'}</dd>
+            </div>
+            <div className="p-4">
+              <dt className={Type.label}>Weapons</dt>
+              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.wCount ?? '—'}</dd>
+            </div>
+            <div className="p-4">
+              <dt className={Type.label}>Echoes</dt>
+              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.eCount ?? '—'}</dd>
+            </div>
+            <div className="p-4">
+              <dt className={Type.label}>Monsters</dt>
+              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.mCount ?? '—'}</dd>
+            </div>
+            <div className="col-span-2 p-4 sm:col-span-1">
+              <dt className={Type.label}>Items</dt>
+              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.iCount ?? '—'}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+          <h2 className={Type.sectionHeading}>Data Sources & API Credits</h2>
+          <Link
+            to="/settings"
+            className="inline-flex items-center gap-1 text-xs font-medium text-amber-300 hover:text-amber-200"
+          >
+            <span>Local sync & backup status</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {CREDITS.map((credit) => {
+            const Icon = credit.icon;
+            return (
+              <article
+                key={credit.name}
+                className="flex flex-col justify-between gap-4 rounded-lg border border-zinc-800 bg-[#111114] p-5"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 text-zinc-100">
+                      <Icon size={18} className="shrink-0 text-amber-300" />
+                      <h3 className={Type.cardTitle}>{credit.name}</h3>
+                    </div>
+                  </div>
+                  <div className="font-mono text-[11px] text-cyan-300">{credit.role}</div>
+                  <p className={Type.bodyMuted}>{credit.details}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 border-t border-zinc-800/80 pt-3">
+                  <a
+                    href={credit.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#09090b] px-3 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-amber-500/60 hover:text-amber-200"
+                  >
+                    <span>Visit Website</span>
+                    <ArrowSquareOut size={13} />
+                  </a>
+                  {credit.docsUrl ? (
+                    <a
+                      href={credit.docsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200"
+                    >
+                      <span>{credit.docsLabel ?? 'Documentation'}</span>
+                      <ArrowSquareOut size={12} />
+                    </a>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] px-5 py-3.5 text-xs">
+          <span className="font-medium text-zinc-200">Frontend by Dheryl</span>
+          <a
+            href="https://github.com/DherylC"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-[#09090b] px-3 py-1.5 font-mono text-xs text-zinc-200 transition-colors hover:border-amber-500/60 hover:text-amber-200"
+          >
+            <GithubLogo size={14} weight="bold" />
+            <span>github.com/DherylC</span>
+            <ArrowSquareOut size={12} />
+          </a>
+        </div>
+      </section>
+    </div>
+  );
+}
