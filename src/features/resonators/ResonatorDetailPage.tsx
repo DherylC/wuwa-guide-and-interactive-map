@@ -213,17 +213,6 @@ export function ResonatorDetailPage() {
     return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true" />;
   }
 
-  if (isBetaBlocked) {
-    return (
-      <BetaHiddenNotice
-        title={`${resonator.name} is Beta Content`}
-        description="This Resonator belongs to unreleased Beta data and is hidden while Beta Content is turned off in Settings."
-        backTo="/resonators"
-        backLabel="Back to Resonators"
-      />
-    );
-  }
-
   if (!resonator) {
     return (
       <div className="mx-auto max-w-7xl space-y-4 px-4 py-12 sm:px-6">
@@ -237,6 +226,17 @@ export function ResonatorDetailPage() {
           <span>Back to Resonators</span>
         </button>
       </div>
+    );
+  }
+
+  if (isBetaBlocked) {
+    return (
+      <BetaHiddenNotice
+        title={`${resonator.name} is Beta Content`}
+        description="This Resonator belongs to unreleased Beta data and is hidden while Beta Content is turned off in Settings."
+        backTo="/resonators"
+        backLabel="Back to Resonators"
+      />
     );
   }
 
