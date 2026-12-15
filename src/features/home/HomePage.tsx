@@ -56,6 +56,14 @@ const CREDITS: DataCredit[] = [
   },
 ];
 
+const HERO_CATEGORIES = [
+  { label: 'Resonators', to: '/resonators', key: 'rCount' },
+  { label: 'Weapons', to: '/compendium?tab=weapons', key: 'wCount' },
+  { label: 'Echoes', to: '/compendium?tab=echoes', key: 'eCount' },
+  { label: 'Monsters', to: '/compendium?tab=monsters', key: 'mCount' },
+  { label: 'Items', to: '/compendium?tab=items', key: 'iCount' },
+] as const;
+
 export function HomePage() {
   useDocumentMeta(
     'WooWa — Wuthering Waves Guide, Build Planner & Solaris-3 Map',
@@ -85,16 +93,16 @@ export function HomePage() {
 
   return (
     <div>
-      <section className="relative overflow-hidden border-b border-zinc-800">
+      <section className="relative flex min-h-dvh flex-col justify-center overflow-hidden border-b border-zinc-800">
         <ShaderBackdrop
           variant="hero"
           colors={['#1e1b4b', '#b45309', '#0e7490', '#09090b']}
         />
 
-        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20">
+        <div className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-4 py-14 sm:px-6 sm:py-20">
           <div className="max-w-3xl space-y-5">
             <h1 className={Type.displayHero}>
-              Tactical Wuthering Waves Archive & Solaris-3 Planner
+              Wuthering Waves Archive and Interactive Map
             </h1>
             <p className={Type.heroSubtitle}>
               Explore verified Encore Forte multipliers, character dossiers, build & Concerto rotation planners, weapons, Echoes, monsters, items, endgame archives, and a 16-region Solaris-3 map.
@@ -125,28 +133,29 @@ export function HomePage() {
             </div>
           </div>
 
-          <dl className="mt-10 grid grid-cols-2 divide-x divide-y divide-zinc-800/80 rounded-lg border border-zinc-800 bg-[#111114]/90 sm:grid-cols-5 sm:divide-y-0">
-            <div className="p-4">
-              <dt className={Type.label}>Resonators</dt>
-              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.rCount ?? '—'}</dd>
-            </div>
-            <div className="p-4">
-              <dt className={Type.label}>Weapons</dt>
-              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.wCount ?? '—'}</dd>
-            </div>
-            <div className="p-4">
-              <dt className={Type.label}>Echoes</dt>
-              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.eCount ?? '—'}</dd>
-            </div>
-            <div className="p-4">
-              <dt className={Type.label}>Monsters</dt>
-              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.mCount ?? '—'}</dd>
-            </div>
-            <div className="col-span-2 p-4 sm:col-span-1">
-              <dt className={Type.label}>Items</dt>
-              <dd className={cn(Type.monoLarge, 'mt-1')}>{counts?.iCount ?? '—'}</dd>
-            </div>
-          </dl>
+          <div className="mt-10 grid grid-cols-2 divide-x divide-y divide-zinc-800/80 rounded-lg border border-zinc-800 bg-[#111114]/90 sm:grid-cols-5 sm:divide-y-0">
+            {HERO_CATEGORIES.map((category) => (
+              <Link
+                key={category.to}
+                to={category.to}
+                className={cn(
+                  'group flex flex-col p-4 transition-colors hover:bg-[#18181c]',
+                  category.key === 'iCount' && 'col-span-2 sm:col-span-1'
+                )}
+              >
+                <span className={cn(Type.label, 'flex items-center justify-between gap-2')}>
+                  {category.label}
+                  <ArrowRight
+                    size={12}
+                    className="text-zinc-600 transition-colors group-hover:text-amber-300"
+                  />
+                </span>
+                <span className={cn(Type.monoLarge, 'mt-1')}>
+                  {counts?.[category.key] ?? '—'}
+                </span>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 

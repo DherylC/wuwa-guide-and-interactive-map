@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Funnel, MagnifyingGlass } from '@phosphor-icons/react';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { CustomSlider } from '../../components/ui/CustomSlider.tsx';
 import { EntityBoxCard } from '../../components/ui/EntityBoxCard.tsx';
 import { MobileDetailModal } from '../../components/ui/MobileDetailModal.tsx';
@@ -45,6 +45,14 @@ function getMonsterStatsAtLevel(
   );
 }
 
+function buildAttributeOptions(monsters: Monster[]): Array<[string, string | undefined]> {
+  const map = new Map<string, string | undefined>();
+  for (const m of monsters) {
+    if (!map.has(m.elementName)) map.set(m.elementName, m.elementIconUrl);
+  }
+  return Array.from(map.entries());
+}
+
 export function MonstersArchive({ monsters }: MonstersArchiveProps) {
   const isDesktop = useIsDesktop();
   const [search, setSearch] = useState('');
@@ -56,19 +64,11 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
   const [monsterLevel, setMonsterLevel] = useState<number>(90);
   const [page, setPage] = useState<number>(1);
 
-  const classOptions = useMemo(() => {
-    const set = new Set(monsters.map((m) => m.rarityLabel));
-    return ['All', ...Array.from(set)];
-  }, [monsters]);
+  const classOptions = ['All', ...Array.from(new Set(monsters.map((m) => m.rarityLabel)))];
 
-  const attributeOptions = useMemo(() => {
-    const map = new Map<string, string | undefined>();
-    for (const m of monsters) {
-      if (!map.has(m.elementName)) map.set(m.elementName, m.elementIconUrl);
-    }
-    return Array.from(map.entries());
-  }, [monsters]);
+  const attributeOptions = buildAttributeOptions(monsters);
 
+  // memo: expensive over full catalog
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return monsters
@@ -124,7 +124,9 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
                     alt=""
                     width={14}
                     height={14}
-                    className="h-3.5 w-3.5 object-contain"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="pointer-events-none h-3.5 w-3.5 object-contain"
                   />
                 ) : null}
                 <span>{activeMonster.elementName}</span>
@@ -179,17 +181,19 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
                   key={res.name}
                   className="flex items-center justify-between gap-2 rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs"
                 >
-                  <span className="flex items-center gap-1.5 truncate text-zinc-300">
+                  <span className="flex min-w-0 items-center gap-1.5 break-words text-zinc-300">
                     {res.iconUrl ? (
                       <img
                         src={res.iconUrl}
                         alt=""
                         width={14}
                         height={14}
-                        className="h-3.5 w-3.5 shrink-0 object-contain"
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="pointer-events-none h-3.5 w-3.5 shrink-0 object-contain"
                       />
                     ) : null}
-                    <span className="truncate">{res.name}</span>
+                    <span className="break-words">{res.name}</span>
                   </span>
                   <span
                     className={cn(
@@ -208,7 +212,7 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
         {activeMonster.description ? (
           <div className="space-y-1.5">
             <span className={Type.label}>Codex Entry</span>
-            <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-400">
+            <p className="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-400">
               {activeMonster.description}
             </p>
           </div>
@@ -218,10 +222,10 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-[200px] flex-1 max-w-md space-y-1.5">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
+        <div className="flex flex-wrap items-end justify-between gap-2 sm:gap-3">
+          <div className="w-full space-y-1.5">
             <label htmlFor="monsters-search" className={Type.label}>
               Search
             </label>
@@ -258,12 +262,10 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
             <Funnel size={14} />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
-
-          <span className={Type.monoSmall}>{filtered.length} Enemies</span>
         </div>
 
-        <CollapsibleContainer open={mobileFiltersOpen} alwaysOpenFromSm>
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800/80 pt-3">
+        <Collapsible open={mobileFiltersOpen} alwaysOpenFromSm>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {classOptions.map((cls) => {
               if (cls === 'All') {
@@ -342,14 +344,14 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
                 )}
               >
                 {icon ? (
-                  <img src={icon} alt="" width={14} height={14} className="h-3.5 w-3.5 object-contain" />
+                  <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
                 ) : null}
                 <span>{name}</span>
               </button>
             ))}
           </div>
           </div>
-        </CollapsibleContainer>
+        </Collapsible>
       </div>
 
       <Pagination
@@ -389,6 +391,8 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
                       alt={monster.elementName}
                       width={20}
                       height={20}
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
                       className="h-5 w-5 rounded-full bg-[#09090b]/85 p-0.5 object-contain"
                     />
                   ) : null

@@ -7,6 +7,8 @@ export interface ResolvedGlossaryTerm {
   matchedByAlias: boolean;
 }
 
+export type GlossaryLookup = ReadonlyMap<string, ResolvedGlossaryTerm>;
+
 const TERM_ALIASES: Record<string, string> = {
   td: 'tacet discord',
   tds: 'tacet discord',
@@ -42,6 +44,107 @@ function singularizeCandidates(normalized: string): string[] {
   return candidates;
 }
 
+const lookupCache = new WeakMap<readonly GlossaryTerm[], Map<string, ResolvedGlossaryTerm>>();
+
+function setIfAbsent(
+  map: Map<string, ResolvedGlossaryTerm>,
+  key: string,
+  entry: ResolvedGlossaryTerm
+): void {
+  if (key && !map.has(key)) {
+    map.set(key, entry);
+  }
+}
+
+function buildLookup(terms: readonly GlossaryTerm[]): Map<string, ResolvedGlossaryTerm> {
+  const map = new Map<string, ResolvedGlossaryTerm>();
+  const titled: Array<{ titleNorm: string; term: GlossaryTerm }> = [];
+
+  for (const term of terms) {
+    const titleNorm = normalizeTermText(term.title);
+    if (!titleNorm) continue;
+    titled.push({ titleNorm, term });
+    setIfAbsent(map, titleNorm, { term, matchedByAlias: false });
+  }
+
+  for (const [alias, target] of Object.entries(TERM_ALIASES)) {
+    const resolvedTarget = map.get(target);
+    if (resolvedTarget) {
+      setIfAbsent(map, alias, { term: resolvedTarget.term, matchedByAlias: true });
+    }
+  }
+
+  for (const { titleNorm, term } of titled) {
+    const aliasEntry: ResolvedGlossaryTerm = { term, matchedByAlias: true };
+    if (titleNorm.length > 1) {
+      setIfAbsent(map, `${titleNorm}s`, aliasEntry);
+      setIfAbsent(map, `${titleNorm}es`, aliasEntry);
+    }
+    if (titleNorm.endsWith('y') && titleNorm.length > 2) {
+      setIfAbsent(map, `${titleNorm.slice(0, -1)}ies`, aliasEntry);
+    }
+  }
+
+  for (const { titleNorm, term } of titled) {
+    const singularEntry: ResolvedGlossaryTerm = { term, matchedByAlias: true };
+    for (const candidate of singularizeCandidates(titleNorm)) {
+      setIfAbsent(map, candidate, singularEntry);
+    }
+  }
+
+  for (const { titleNorm, term } of titled) {
+    const strippedEntry: ResolvedGlossaryTerm = { term, matchedByAlias: true };
+    setIfAbsent(map, stripPunctuation(titleNorm), strippedEntry);
+  }
+
+  for (const { titleNorm, term } of titled) {
+    const prefixEntry: ResolvedGlossaryTerm = { term, matchedByAlias: true };
+    for (let i = 4; i < titleNorm.length; i += 1) {
+      const ch = titleNorm[i];
+      if (ch === ' ' || ch === ':') {
+        setIfAbsent(map, titleNorm.slice(0, i), prefixEntry);
+      }
+    }
+  }
+
+  return map;
+}
+
+export function getGlossaryLookup(terms: readonly GlossaryTerm[]): GlossaryLookup {
+  const cached = lookupCache.get(terms);
+  if (cached) return cached;
+  const lookup = buildLookup(terms);
+  lookupCache.set(terms, lookup);
+  return lookup;
+}
+
+function lookupNormalized(
+  lookup: GlossaryLookup,
+  normalized: string
+): ResolvedGlossaryTerm | null {
+  const direct = lookup.get(normalized);
+  if (direct) return direct;
+  const strippedKey = stripPunctuation(normalized);
+  if (strippedKey && strippedKey !== normalized) {
+    const stripped = lookup.get(strippedKey);
+    if (stripped) return stripped;
+  }
+  return null;
+}
+
+export function lookupGlossaryTerm(
+  rawTerm: string,
+  lookup: GlossaryLookup
+): ResolvedGlossaryTerm | null {
+  const normalized = normalizeTermText(rawTerm);
+  if (!normalized || lookup.size === 0) return null;
+  return lookupNormalized(lookup, normalized);
+}
+
+export function hasGlossaryTermInLookup(rawTerm: string, lookup: GlossaryLookup): boolean {
+  return lookupGlossaryTerm(rawTerm, lookup) !== null;
+}
+
 /**
  * Resolves an inline `{{term}}` token against the Archive glossary terms.
  */
@@ -49,63 +152,12 @@ export function resolveGlossaryTerm(
   rawTerm: string,
   terms: GlossaryTerm[]
 ): ResolvedGlossaryTerm | null {
-  const normalized = normalizeTermText(rawTerm);
-  if (!normalized || terms.length === 0) return null;
+  if (terms.length === 0) return null;
+  return lookupGlossaryTerm(rawTerm, getGlossaryLookup(terms));
+}
 
-  // 1. Exact case-insensitive title match
-  for (const term of terms) {
-    if (normalizeTermText(term.title) === normalized) {
-      return { term, matchedByAlias: false };
-    }
-  }
-
-  // 2. Known alias / abbreviation mapping
-  const aliasTarget = TERM_ALIASES[normalized];
-  if (aliasTarget) {
-    for (const term of terms) {
-      if (normalizeTermText(term.title) === aliasTarget) {
-        return { term, matchedByAlias: true };
-      }
-    }
-  }
-
-  // 3. Singularization / pluralization fallback
-  const singulars = singularizeCandidates(normalized);
-  for (const candidate of singulars) {
-    for (const term of terms) {
-      if (normalizeTermText(term.title) === candidate) {
-        return { term, matchedByAlias: true };
-      }
-    }
-  }
-  for (const term of terms) {
-    const titleNorm = normalizeTermText(term.title);
-    if (singularizeCandidates(titleNorm).includes(normalized)) {
-      return { term, matchedByAlias: true };
-    }
-  }
-
-  // 4. Punctuation-stripped normalized match
-  const stripped = stripPunctuation(normalized);
-  if (stripped) {
-    for (const term of terms) {
-      if (stripPunctuation(normalizeTermText(term.title)) === stripped) {
-        return { term, matchedByAlias: true };
-      }
-    }
-  }
-
-  // 5. Unambiguous prefix / word-boundary match for longer tokens
-  if (normalized.length >= 4) {
-    for (const term of terms) {
-      const titleNorm = normalizeTermText(term.title);
-      if (titleNorm.startsWith(`${normalized} `) || titleNorm.startsWith(`${normalized}:`)) {
-        return { term, matchedByAlias: true };
-      }
-    }
-  }
-
-  return null;
+export function hasGlossaryTerm(rawTerm: string, terms: GlossaryTerm[]): boolean {
+  return resolveGlossaryTerm(rawTerm, terms) !== null;
 }
 
 /**

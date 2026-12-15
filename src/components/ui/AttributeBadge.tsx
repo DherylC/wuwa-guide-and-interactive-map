@@ -32,7 +32,9 @@ export function AttributeBadge({ attribute, iconUrl, className }: AttributeBadge
           alt=""
           width={14}
           height={14}
-          className="h-3.5 w-3.5 shrink-0 object-contain"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-3.5 w-3.5 shrink-0 object-contain"
         />
       ) : (
         <span
@@ -68,7 +70,9 @@ export function WeaponTypeBadge({ weaponType, iconUrl, className }: WeaponTypeBa
           alt=""
           width={14}
           height={14}
-          className="h-3.5 w-3.5 shrink-0 object-contain brightness-125"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-3.5 w-3.5 shrink-0 object-contain brightness-125"
         />
       ) : null}
       <span>{weaponType}</span>
@@ -131,7 +135,9 @@ export function SonataBadge({
           alt=""
           width={14}
           height={14}
-          className="h-3.5 w-3.5 shrink-0 object-contain"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-3.5 w-3.5 shrink-0 object-contain"
         />
       ) : null}
       <span>{label}</span>
@@ -185,7 +191,9 @@ export function StatBadge({ statName, value, iconUrl, className }: StatBadgeProp
           alt=""
           width={14}
           height={14}
-          className="h-3.5 w-3.5 shrink-0 object-contain"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-3.5 w-3.5 shrink-0 object-contain"
         />
       ) : null}
       <span>{statName}</span>
@@ -258,7 +266,9 @@ export function EchoBadge({ echo, fallbackName, className }: EchoBadgeProps) {
           alt=""
           width={18}
           height={18}
-          className="h-4.5 w-4.5 shrink-0 rounded-sm object-cover"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-4.5 w-4.5 shrink-0 rounded-sm object-cover"
         />
       ) : null}
       <span>{label}</span>
@@ -294,7 +304,9 @@ export function WeaponItemBadge({
           alt=""
           width={18}
           height={18}
-          className="h-4.5 w-4.5 shrink-0 object-contain"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-4.5 w-4.5 shrink-0 object-contain"
         />
       ) : null}
       <span className="font-medium text-zinc-100">{label}</span>
@@ -320,7 +332,9 @@ export function SkillNameBadge({ name, iconUrl, className }: SkillNameBadgeProps
           alt=""
           width={18}
           height={18}
-          className="h-4.5 w-4.5 shrink-0 object-contain"
+          draggable={false}
+          onContextMenu={(e) => e.preventDefault()}
+          className="pointer-events-none h-4.5 w-4.5 shrink-0 object-contain"
         />
       ) : null}
       <span>{name}</span>

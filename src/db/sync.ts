@@ -12,6 +12,14 @@ import type {
   Weapon,
   WorldMapConfig,
 } from '../types/game.ts';
+import {
+  setCachedArchive,
+  setCachedEchoes,
+  setCachedIcons,
+  setCachedResonators,
+  setCachedSonataSets,
+  setCachedWeapons,
+} from './cache.ts';
 import { db } from './schema.ts';
 
 export interface SyncStatusState {
@@ -45,6 +53,7 @@ export async function syncGameDataIfNeeded(options?: {
     resonatorCount === 0;
 
   if (!needsHydration && existingMeta) {
+    void preloadCatalogCaches();
     return existingMeta.manifest;
   }
 
@@ -118,7 +127,35 @@ export async function syncGameDataIfNeeded(options?: {
     }
   );
 
+  setCachedResonators(resonators);
+  setCachedWeapons(weapons);
+  setCachedEchoes(echoes);
+  setCachedSonataSets(sonataSets);
+  setCachedArchive({ ...archive, key: 'current' });
+  setCachedIcons({ ...icons, key: 'current' });
+
   return manifest;
+}
+
+async function preloadCatalogCaches(): Promise<void> {
+  try {
+    const [resonators, weapons, echoes, sonataSets, archive, icons] = await Promise.all([
+      db.resonators.toArray(),
+      db.weapons.toArray(),
+      db.echoes.toArray(),
+      db.sonataSets.toArray(),
+      db.archive.get('current'),
+      db.icons.get('current'),
+    ]);
+    setCachedResonators(resonators);
+    setCachedWeapons(weapons);
+    setCachedEchoes(echoes);
+    setCachedSonataSets(sonataSets);
+    if (archive) setCachedArchive(archive);
+    if (icons) setCachedIcons(icons);
+  } catch {
+    // Background cache priming is best-effort; live queries still populate UI.
+  }
 }
 
 export function useGameDataSync(): SyncStatusState & { resync: () => Promise<void> } {

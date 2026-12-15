@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import { BetaHiddenNotice } from '../../components/ui/BetaHiddenNotice.tsx';
 import { CustomSelect } from '../../components/ui/CustomSelect.tsx';
+import { useEnemyModal } from '../../components/ui/EnemyModalContext.tsx';
 import { FormattedGameText } from '../../components/ui/FormattedGameText.tsx';
 import { MaterialItemCard } from '../../components/ui/MaterialItemCard.tsx';
 import { db } from '../../db/schema.ts';
@@ -16,6 +17,7 @@ import { ArchiveBackHeader, useArchiveBundle } from './archiveHelpers.tsx';
 export function WhiwaSeasonPage() {
   const { seasonId = '' } = useParams<{ seasonId: string }>();
   const navigate = useNavigate();
+  const { openEnemyModal } = useEnemyModal();
   const { showBeta } = useBetaMode();
   const archive = useLiveQuery(() => db.archive.get('current'), []);
   const allSeasons = archive?.endgame.whiwaSeasons ?? [];
@@ -156,9 +158,20 @@ export function WhiwaSeasonPage() {
                             ) : null}
                             <div className="flex flex-wrap gap-2">
                               {st.monsters.map((m, mIdx) => (
-                                <div
+                                <button
                                   key={`${m.id}-${mIdx}`}
-                                  className="flex items-center gap-2 rounded border border-zinc-800 bg-[#111114] px-2 py-1 text-xs"
+                                  type="button"
+                                  onClick={() =>
+                                    openEnemyModal({
+                                      id: m.id,
+                                      name: m.name,
+                                      iconUrl: m.iconUrl,
+                                      attributeName: m.attributeName,
+                                      attributeIconUrl: m.attributeIconUrl,
+                                      context: `${data.name} · ${lv.title} · Half ${idx + 1}`,
+                                    })
+                                  }
+                                  className="flex items-center gap-2 rounded border border-zinc-800 bg-[#111114] px-2 py-1 text-xs transition-colors hover:border-amber-500/50 hover:bg-[#18181c]"
                                 >
                                   <AssetImage
                                     src={m.iconUrl}
@@ -175,10 +188,12 @@ export function WhiwaSeasonPage() {
                                       alt={m.attributeName}
                                       width={14}
                                       height={14}
+                                      draggable={false}
+                                      onContextMenu={(e) => e.preventDefault()}
                                       className="h-3.5 w-3.5 object-contain"
                                     />
                                   ) : null}
-                                </div>
+                                </button>
                               ))}
                             </div>
                           </div>

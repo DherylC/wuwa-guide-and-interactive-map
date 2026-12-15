@@ -49,22 +49,27 @@ export function CompendiumPage() {
   const monstersRaw = useLiveQuery(() => db.monsters.toArray(), []);
   const itemsRaw = useLiveQuery(() => db.items.toArray(), []);
 
+  // memo: expensive over full catalog
   const weapons = useMemo(
     () => (weaponsRaw ? filterBetaVisible(weaponsRaw, showBeta) : undefined),
     [weaponsRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const echoes = useMemo(
     () => (echoesRaw ? filterBetaVisible(echoesRaw, showBeta) : undefined),
     [echoesRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const sonataSets = useMemo(
     () => (sonataSetsRaw ? filterBetaVisible(sonataSetsRaw, showBeta) : undefined),
     [sonataSetsRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const monsters = useMemo(
     () => (monstersRaw ? filterBetaVisible(monstersRaw, showBeta) : undefined),
     [monstersRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const items = useMemo(
     () => (itemsRaw ? filterBetaVisible(itemsRaw, showBeta) : undefined),
     [itemsRaw, showBeta]
@@ -81,8 +86,8 @@ export function CompendiumPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3 sm:gap-4 sm:pb-4">
         <h1 className={Type.pageTitle}>Compendium</h1>
         <SegmentedControl
           ariaLabel="Compendium section"

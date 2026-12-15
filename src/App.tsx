@@ -2,10 +2,13 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './components/layout/AppShell.tsx';
 import { EchoModalProvider } from './components/ui/EchoModalContext.tsx';
+import { EnemyModalProvider } from './components/ui/EnemyModalContext.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import { ItemModalProvider } from './components/ui/ItemModalContext.tsx';
 import { TermModalProvider } from './components/ui/TermModalContext.tsx';
 import { useGameDataSync } from './db/sync.ts';
+import { useAssetProtection } from './hooks/useAssetProtection.ts';
+import { useScrollRestoration } from './hooks/useScrollRestoration.ts';
 import { HomePage } from './features/home/HomePage.tsx';
 import { ResonatorsPage } from './features/resonators/ResonatorsPage.tsx';
 import { ResonatorDetailPage } from './features/resonators/ResonatorDetailPage.tsx';
@@ -82,12 +85,15 @@ function RouteLoadingFallback() {
 
 export function App() {
   const syncState = useGameDataSync();
+  useScrollRestoration();
+  useAssetProtection();
 
   return (
     <ErrorBoundary fallbackTitle="WooWa encountered a rendering error">
       <TermModalProvider>
         <ItemModalProvider>
           <EchoModalProvider>
+            <EnemyModalProvider>
             <Suspense fallback={<RouteLoadingFallback />}>
               <Routes>
                 <Route element={<AppShell syncState={syncState} />}>
@@ -119,6 +125,7 @@ export function App() {
                 </Route>
               </Routes>
             </Suspense>
+            </EnemyModalProvider>
           </EchoModalProvider>
         </ItemModalProvider>
       </TermModalProvider>

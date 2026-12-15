@@ -3,6 +3,8 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
 } from 'react';
 import { Link } from 'react-router';
@@ -47,6 +49,7 @@ const ITEM_MODAL_LAYER_ID = 'item-modal';
 export function ItemModalProvider({ children }: { children: ReactNode }) {
   const [seed, setSeed] = useState<ItemModalSeed | null>(null);
   const [zIndex, setZIndex] = useState(600);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const { showBeta } = useBetaMode();
 
   const closeItemModal = useCallback(() => {
@@ -77,6 +80,12 @@ export function ItemModalProvider({ children }: { children: ReactNode }) {
     return null;
   }, [seed?.itemId, seed?.name, showBeta]);
 
+  useEffect(() => {
+    if (seed && contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+  }, [seed, resolvedItem?.id]);
+
   const displayName = resolvedItem?.name ?? seed?.name ?? 'Item Details';
   const displayIcon = resolvedItem?.iconUrl || seed?.iconUrl;
   const displayRarity: Rarity = resolvedItem?.rarity ?? seed?.rarity ?? 3;
@@ -95,7 +104,7 @@ export function ItemModalProvider({ children }: { children: ReactNode }) {
             if (e.target === e.currentTarget) closeItemModal();
           }}
         >
-          <div className="woowa-modal-enter relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-zinc-700 bg-[#111114]">
+          <div className="woowa-modal-enter relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-zinc-700 bg-[#111114]">
             <div className="flex items-start justify-between gap-4 border-b border-zinc-800 p-5">
               <div className="flex items-start gap-3.5">
                 <AssetImage
@@ -129,7 +138,10 @@ export function ItemModalProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
 
-            <div className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs">
+            <div
+              ref={contentRef}
+              className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs"
+            >
               {resolvedItem?.description ? (
                 <div className="space-y-1">
                   <span className={Type.label}>Usage / Effect</span>

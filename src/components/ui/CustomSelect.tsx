@@ -72,7 +72,7 @@ export function CustomSelect({
         aria-controls={listboxId}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-zinc-800 bg-[#111114] px-3 text-left text-sm text-zinc-100 transition-colors',
+          'flex min-h-9 w-full items-center justify-between gap-2 rounded-md border border-zinc-800 bg-[#111114] px-3 py-1.5 text-left text-sm text-zinc-100 transition-colors',
           'hover:border-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500'
         )}
       >
@@ -83,10 +83,12 @@ export function CustomSelect({
               alt=""
               width={16}
               height={16}
-              className="h-4 w-4 shrink-0 object-contain"
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              className="pointer-events-none h-4 w-4 shrink-0 object-contain"
             />
           ) : null}
-          <span className={cn('truncate', !selected && 'text-zinc-500')}>
+          <span className={cn('min-w-0 break-words', !selected && 'text-zinc-500')}>
             {selected ? selected.label : placeholder}
           </span>
         </span>
@@ -128,15 +130,17 @@ export function CustomSelect({
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     {opt.iconUrl ? (
-                      <img
-                        src={opt.iconUrl}
-                        alt=""
-                        width={16}
-                        height={16}
-                        className="h-4 w-4 shrink-0 object-contain"
-                      />
-                    ) : null}
-                    <span className="truncate">{opt.label}</span>
+                    <img
+                      src={opt.iconUrl}
+                      alt=""
+                      width={16}
+                      height={16}
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="pointer-events-none h-4 w-4 shrink-0 object-contain"
+                    />
+                  ) : null}
+                  <span className="min-w-0 break-words">{opt.label}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {opt.hint ? (

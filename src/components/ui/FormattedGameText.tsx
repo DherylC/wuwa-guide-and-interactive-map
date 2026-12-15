@@ -14,10 +14,10 @@ interface FormattedGameTextProps {
 const ATTR_TEXT_COLORS: Record<string, string> = {
   aero: 'text-emerald-300',
   electro: 'text-purple-300',
-  fusion: 'text-rose-300',
+  fusion: 'text-orange-300',
   glacio: 'text-sky-300',
   havoc: 'text-fuchsia-300',
-  spectro: 'text-amber-300',
+  spectro: 'text-yellow-300',
   physical: 'text-zinc-100',
 };
 
@@ -78,10 +78,47 @@ function mergeTermLists(primary: string[], secondary: string[]): string[] {
   return merged;
 }
 
+const NUMERIC_TOKEN_REGEX = /^[+-]?\d+(?:\.\d+)?%?s?$/i;
+
+function renderBoldToken(
+  raw: string,
+  key: number,
+  colorClass: string,
+  sectionTerms: string[],
+  onOpenTerm: (term: string, relatedTerms: string[]) => void,
+  canOpenTerm: (term: string) => boolean
+) {
+  const isNumeric = NUMERIC_TOKEN_REGEX.test(raw.trim());
+  if (!isNumeric && canOpenTerm(raw)) {
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenTerm(raw, sectionTerms);
+        }}
+        className={cn(
+          'inline cursor-pointer rounded-xs font-semibold tabular-nums underline-offset-2 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400',
+          colorClass
+        )}
+      >
+        {raw}
+      </button>
+    );
+  }
+  return (
+    <strong key={key} className={cn('font-semibold tabular-nums', colorClass)}>
+      {raw}
+    </strong>
+  );
+}
+
 function renderInlineFormatted(
   line: string,
   sectionTerms: string[],
-  onOpenTerm: (term: string, relatedTerms: string[]) => void
+  onOpenTerm: (term: string, relatedTerms: string[]) => void,
+  canOpenTerm: (term: string) => boolean
 ) {
   const parts = line.split(INLINE_TOKEN_REGEX);
   return parts.map((part, idx) => {
@@ -108,36 +145,31 @@ function renderInlineFormatted(
     if (part.startsWith('**') && part.endsWith('**')) {
       const inner = part.slice(2, -2);
       const attrClass = getAttributeClass(inner.toLowerCase());
-      return (
-        <strong
-          key={idx}
-          className={cn('font-semibold tabular-nums', attrClass ?? 'text-amber-300')}
-        >
-          {inner}
-        </strong>
+      return renderBoldToken(
+        inner,
+        idx,
+        attrClass ?? 'text-amber-300',
+        sectionTerms,
+        onOpenTerm,
+        canOpenTerm
       );
     }
     const lower = part.toLowerCase();
     const attrClass = getAttributeClass(lower);
     if (attrClass) {
-      return (
-        <strong key={idx} className={cn('font-semibold tabular-nums', attrClass)}>
-          {part}
-        </strong>
-      );
+      return renderBoldToken(part, idx, attrClass, sectionTerms, onOpenTerm, canOpenTerm);
     }
     if (lower.includes('dmg')) {
-      return (
-        <strong key={idx} className="font-semibold text-amber-200 tabular-nums">
-          {part}
-        </strong>
+      return renderBoldToken(
+        part,
+        idx,
+        'text-amber-200',
+        sectionTerms,
+        onOpenTerm,
+        canOpenTerm
       );
     }
-    return (
-      <strong key={idx} className="font-semibold text-zinc-100 tabular-nums">
-        {part}
-      </strong>
-    );
+    return renderBoldToken(part, idx, 'text-zinc-100', sectionTerms, onOpenTerm, canOpenTerm);
   });
 }
 
@@ -146,7 +178,7 @@ export function FormattedGameText({
   className,
   localDefinitions,
 }: FormattedGameTextProps) {
-  const { openTermModal } = useTermModal();
+  const { openTermModal, hasGlossaryTerm } = useTermModal();
   const cleaned = stripModifiableBrackets(text);
   const allTextTerms = extractUniqueTerms(cleaned);
   const hasHeadings = /(?:^|\n)###\s+/.test(cleaned);
@@ -159,24 +191,30 @@ export function FormattedGameText({
     });
   };
 
+  const canOpenTerm = (raw: string) => {
+    const key = raw.trim().toLowerCase();
+    if (localDefinitions && key && localDefinitions[key]) return true;
+    return hasGlossaryTerm(raw);
+  };
+
   if (!hasHeadings) {
     const paragraphs = cleaned.split(/\n{2,}/);
     if (paragraphs.length <= 1) {
       return (
-        <span className={cn('whitespace-pre-line', className)}>
-          {renderInlineFormatted(cleaned, allTextTerms, handleOpenTerm)}
+        <span className={cn('whitespace-pre-line break-words', className)}>
+          {renderInlineFormatted(cleaned, allTextTerms, handleOpenTerm, canOpenTerm)}
         </span>
       );
     }
 
     return (
-      <span className={cn('whitespace-pre-line', className)}>
+      <span className={cn('whitespace-pre-line break-words', className)}>
         {paragraphs.map((para, pIdx) => {
           const paraTerms = extractUniqueTerms(para);
           return (
             <Fragment key={pIdx}>
               {pIdx > 0 ? '\n\n' : null}
-              {renderInlineFormatted(para, paraTerms, handleOpenTerm)}
+              {renderInlineFormatted(para, paraTerms, handleOpenTerm, canOpenTerm)}
             </Fragment>
           );
         })}
@@ -197,28 +235,36 @@ export function FormattedGameText({
     }
   }
 
+  // Block-level spans keep the output valid inside the <p> wrappers used by callers.
   return (
-    <div className={cn('space-y-1.5', className)}>
+    <span className={cn('block space-y-1.5 break-words', className)}>
       {lines.map((line, i) => {
         if (line.startsWith('### ')) {
           return (
-            <h4
+            <span
               key={i}
-              className="pt-3 font-display text-lg font-semibold tracking-tight text-zinc-50 first:pt-0 sm:text-xl"
+              role="heading"
+              aria-level={4}
+              className="block pt-3 font-display text-lg font-semibold tracking-tight text-zinc-50 first:pt-0 sm:text-xl"
             >
               {line.slice(4)}
-            </h4>
+            </span>
           );
         }
         if (!line.trim()) {
-          return <div key={i} className="h-1" />;
+          return <span key={i} className="block h-1" />;
         }
         return (
-          <p key={i} className="leading-relaxed">
-            {renderInlineFormatted(line, sectionTermsByLine[i] ?? allTextTerms, handleOpenTerm)}
-          </p>
+          <span key={i} className="block leading-relaxed">
+            {renderInlineFormatted(
+              line,
+              sectionTermsByLine[i] ?? allTextTerms,
+              handleOpenTerm,
+              canOpenTerm
+            )}
+          </span>
         );
       })}
-    </div>
+    </span>
   );
 }

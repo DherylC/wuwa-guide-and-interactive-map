@@ -27,6 +27,7 @@ function FotgBuffPoolView() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
+  // memo: expensive over full catalog
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data ?? []).filter(
@@ -39,13 +40,10 @@ function FotgBuffPoolView() {
   const pageItems = filtered.slice((safePage - 1) * BUFF_PAGE_SIZE, safePage * BUFF_PAGE_SIZE);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      <ArchiveBackHeader
-        title="Dreamscape Power Buff Pool"
-        badge={data ? `${data.length} Buffs` : undefined}
-      />
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <ArchiveBackHeader title="Dreamscape Power Buff Pool" />
 
-      <div className="max-w-md space-y-1.5">
+      <div className="w-full space-y-1 sm:space-y-1.5">
         <label htmlFor="fotg-buff-search" className={Type.label}>
           Search
         </label>
@@ -93,7 +91,9 @@ function FotgBuffPoolView() {
                 width={32}
                 height={32}
                 loading="lazy"
-                className="h-8 w-8 shrink-0 object-contain"
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                className="pointer-events-none h-8 w-8 shrink-0 object-contain"
               />
             ) : null}
             <div className="min-w-0 space-y-1">
@@ -135,12 +135,8 @@ function FotgCycleView({ id }: { id: string }) {
   const isBetaBlocked = Boolean(currentEntry?.isBeta && !showBeta);
 
   const resonators = useLiveQuery(() => db.resonators.toArray(), []) ?? [];
-  const slugById = useMemo(
-    () =>
-      new Map(
-        filterBetaVisible(resonators, showBeta).map((r) => [r.id, r.slug])
-      ),
-    [resonators, showBeta]
+  const slugById = new Map(
+    filterBetaVisible(resonators, showBeta).map((r) => [r.id, r.slug])
   );
   const { data, loading, error } = useArchiveBundle<ArchiveFotgCycleBundle>(
     id && !isBetaBlocked ? `/data/v1/archive/fotg/${id}.json` : null
@@ -165,7 +161,7 @@ function FotgCycleView({ id }: { id: string }) {
   const cycles = filterBetaVisible(allCycles, showBeta);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
       <ArchiveBackHeader
         title={data?.cycleName ?? `FoTG Cycle #${id}`}
         badge={data?.start && data?.finish ? `${data.start} → ${data.finish}` : undefined}
@@ -201,7 +197,9 @@ function FotgCycleView({ id }: { id: string }) {
                   alt=""
                   width={36}
                   height={36}
-                  className="h-9 w-9 shrink-0 object-contain"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="pointer-events-none h-9 w-9 shrink-0 object-contain"
                 />
               ) : null}
               <div className="space-y-1">
@@ -235,7 +233,9 @@ function FotgCycleView({ id }: { id: string }) {
                             alt=""
                             width={18}
                             height={18}
-                            className="h-4.5 w-4.5 rounded-full bg-[#09090b]/85 p-0.5 object-contain"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            className="pointer-events-none h-4.5 w-4.5 rounded-full bg-[#09090b]/85 p-0.5 object-contain"
                           />
                         ) : undefined
                       }

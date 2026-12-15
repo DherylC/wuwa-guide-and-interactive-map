@@ -11,7 +11,7 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { CustomSelect } from '../../components/ui/CustomSelect.tsx';
 import { cn } from '../../lib/cn.ts';
 import { Type } from '../../styles/Type.ts';
@@ -75,6 +75,7 @@ export function MapSidebar({
     () => new Set(['Enemies', 'Local Materials', 'Treasures & Collectibles', 'General'])
   );
 
+  // memo: expensive over full catalog
   const collectedByCat = useMemo(() => {
     const counts = new Map<string, number>();
     for (const m of markers) {
@@ -85,6 +86,7 @@ export function MapSidebar({
     return counts;
   }, [markers, collectedIds]);
 
+  // memo: expensive over full catalog
   const groupedSections = useMemo(() => {
     const q = catSearch.trim().toLowerCase();
     const map = new Map<string, WorldMapCategory[]>();
@@ -119,8 +121,8 @@ export function MapSidebar({
   };
 
   return (
-    <aside className={cn('flex w-full flex-col gap-5 bg-[#111114] p-4 sm:p-5', className)}>
-      <div className="space-y-3 border-b border-zinc-800 pb-4">
+    <aside className={cn('flex w-full flex-col gap-3 bg-[#111114] p-3 sm:gap-5 sm:p-5', className)}>
+      <div className="space-y-2 border-b border-zinc-800 pb-3 sm:space-y-3 sm:pb-4">
         <div className="flex items-center justify-between gap-2">
           <h1 className={Type.sectionHeading}>Solaris-3 Map</h1>
 
@@ -166,9 +168,9 @@ export function MapSidebar({
         />
       </div>
 
-      <div className="space-y-3 border-b border-zinc-800 pb-4">
+      <div className="space-y-2 border-b border-zinc-800 pb-3 sm:space-y-3 sm:pb-4">
         <div className="flex items-center justify-between">
-          <span className={Type.label}>Categorized Pins ({categories.length})</span>
+          <span className={Type.label}>Categorized Pins</span>
           <button
             type="button"
             onClick={() => onSetCategories(new Set())}
@@ -178,7 +180,7 @@ export function MapSidebar({
           </button>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1 sm:space-y-1.5">
           <label htmlFor="map-marker-search" className={Type.label}>
             Search
           </label>
@@ -223,7 +225,7 @@ export function MapSidebar({
                         !isCollapsed ? 'rotate-90 text-zinc-400' : 'text-zinc-500'
                       )}
                     />
-                    <span className="truncate">{section.group}</span>
+                    <span className="break-words">{section.group}</span>
                     <span className="font-mono text-[10px] text-zinc-500 tabular-nums">
                       ({section.list.length})
                     </span>
@@ -256,7 +258,7 @@ export function MapSidebar({
                   </div>
                 </div>
 
-                <CollapsibleContainer open={!isCollapsed}>
+                <Collapsible open={!isCollapsed}>
                   <div className="space-y-1 p-2.5">
                     {section.list.map((cat) => {
                       const visible = visibleCategoryIds.has(cat.id);
@@ -285,9 +287,11 @@ export function MapSidebar({
                               width={18}
                               height={18}
                               loading="lazy"
-                              className="h-4.5 w-4.5 shrink-0 object-contain"
+                              draggable={false}
+                              onContextMenu={(e) => e.preventDefault()}
+                              className="pointer-events-none h-4.5 w-4.5 shrink-0 object-contain"
                             />
-                            <span className="truncate">{cat.title}</span>
+                            <span className="break-words">{cat.title}</span>
                           </span>
                           <span className="shrink-0 font-mono text-[10px] text-zinc-400 tabular-nums">
                             {done}/{cat.count}
@@ -296,7 +300,7 @@ export function MapSidebar({
                       );
                     })}
                   </div>
-                </CollapsibleContainer>
+                </Collapsible>
               </div>
             );
           })}
@@ -325,7 +329,7 @@ export function MapSidebar({
           <span>{toolMode === 'draw-route' ? 'Route Mode Active' : 'Enable Route Mode'}</span>
         </button>
 
-        {toolMode === 'draw-route' ? (
+        <Collapsible open={toolMode === 'draw-route'}>
           <div className="space-y-2.5 rounded-md border border-emerald-500/35 bg-emerald-950/20 p-3 text-xs">
             <p className="text-emerald-200">
               Tap map waypoints to plot a route ({draftPointCount} placed).
@@ -357,7 +361,7 @@ export function MapSidebar({
               ) : null}
             </div>
           </div>
-        ) : null}
+        </Collapsible>
 
         {customRoutes.length > 0 ? (
           <div className="space-y-1.5">
@@ -366,7 +370,7 @@ export function MapSidebar({
                 key={route.id}
                 className="flex items-center justify-between gap-2 rounded border border-zinc-800 bg-[#09090b] px-3 py-2 text-xs"
               >
-                <span className="truncate text-zinc-200">
+                <span className="min-w-0 flex-1 break-words text-zinc-200">
                   {route.name}{' '}
                   <span className="font-mono text-[11px] text-zinc-500">
                     ({route.points.length} pts)

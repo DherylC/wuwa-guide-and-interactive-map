@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CaretDown, MagnifyingGlass } from '@phosphor-icons/react';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import { EchoCostBadge, SonataBadge } from '../../components/ui/AttributeBadge.tsx';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { useEchoModal } from '../../components/ui/EchoModalContext.tsx';
 import { EntityBoxCard } from '../../components/ui/EntityBoxCard.tsx';
 import { FormattedGameText } from '../../components/ui/FormattedGameText.tsx';
@@ -31,6 +31,7 @@ export function SonataSetsArchive({
   );
   const [costFilter, setCostFilter] = useState<1 | 3 | 4 | 'All'>('All');
 
+  // memo: expensive over full catalog
   const echoCountBySonata = useMemo(() => {
     const counts = new Map<string, number>();
     for (const echo of echoes) {
@@ -41,6 +42,7 @@ export function SonataSetsArchive({
     return counts;
   }, [echoes]);
 
+  // memo: expensive over full catalog
   const filteredSets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return sonataSets.filter((s) => {
@@ -141,9 +143,9 @@ export function SonataSetsArchive({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="min-w-[220px] flex-1 max-w-md space-y-1.5">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:p-4">
+        <div className="w-full space-y-1.5">
           <label htmlFor="sonatas-search" className={Type.label}>
             Search
           </label>
@@ -162,7 +164,6 @@ export function SonataSetsArchive({
             />
           </div>
         </div>
-        <span className={Type.monoSmall}>{filteredSets.length} Sonata Sets</span>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -173,7 +174,7 @@ export function SonataSetsArchive({
               ? activeSet?.id === set.id
               : mobileExpandedId === set.id;
             const count = echoCountBySonata.get(set.id) ?? 0;
-            const mobileEchoes = !isDesktop && active ? getFilteredSetEchoes(set.id) : [];
+            const mobileEchoes = !isDesktop ? getFilteredSetEchoes(set.id) : [];
 
             return (
               <div key={set.id} className="space-y-2">
@@ -206,7 +207,7 @@ export function SonataSetsArchive({
                         className="h-6.5 w-6.5 shrink-0 object-contain"
                       />
                     ) : null}
-                    <span className={cn(Type.cardTitle, 'truncate')}>{set.name}</span>
+                    <span className={cn(Type.cardTitle, 'break-words')}>{set.name}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <span className="rounded border border-zinc-800 bg-[#09090b] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
@@ -223,9 +224,8 @@ export function SonataSetsArchive({
                 </button>
 
                 {/* Mobile Accordion Dropdown Details directly underneath the set button */}
-                <CollapsibleContainer
+                <Collapsible
                   open={!isDesktop && active}
-                  lazyUnmount
                   className="lg:hidden"
                 >
                   <div className="space-y-4 rounded-lg border border-zinc-800 bg-[#111114] p-4">
@@ -243,7 +243,7 @@ export function SonataSetsArchive({
                       ))}
                     </div>
                   </div>
-                </CollapsibleContainer>
+                </Collapsible>
               </div>
             );
           })}

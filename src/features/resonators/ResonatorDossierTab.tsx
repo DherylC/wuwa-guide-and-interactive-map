@@ -14,11 +14,7 @@ export function ResonatorDossierTab({ dossier, loading }: ResonatorDossierTabPro
   const [section, setSection] = useState<'overview' | 'stories' | 'voices'>('overview');
 
   if (loading) {
-    return (
-      <div className="rounded-lg border border-zinc-800 bg-[#111114] p-6">
-        <p className={Type.bodyMuted}>Loading Resonator dossier & archive…</p>
-      </div>
-    );
+    return null;
   }
 
   if (!dossier) {
@@ -147,27 +143,27 @@ export function ResonatorDossierTab({ dossier, loading }: ResonatorDossierTabPro
           ) : null}
 
           {dossier.skins.length > 0 ? (
-            <section className="space-y-3">
+            <section className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-5">
               <h2 className={Type.sectionHeading}>Outfits</h2>
-              <div className="grid grid-cols-1 gap-5">
+              <div className="divide-y divide-zinc-800">
                 {dossier.skins.map((skin) => (
                   <article
                     key={skin.id}
-                    className="overflow-hidden rounded-lg border border-zinc-800 bg-[#111114]"
+                    className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 lg:flex-row lg:items-start lg:gap-4"
                   >
                     {skin.previewUrl || skin.iconUrl ? (
-                      <div className="flex h-[480px] w-full items-center justify-center border-b border-zinc-800 bg-[#09090b] p-3 sm:h-[600px]">
+                      <div className="flex w-full items-center justify-center overflow-hidden rounded-md bg-[#09090b] p-2 lg:w-auto lg:shrink-0">
                         <AssetImage
                           src={skin.previewUrl || skin.iconUrl}
                           alt={skin.name}
                           fallbackText={skin.name}
                           width={524}
                           height={720}
-                          className="h-full w-full object-contain"
+                          className="h-auto w-full object-contain lg:max-h-[30vh] lg:w-auto"
                         />
                       </div>
                     ) : null}
-                    <div className="space-y-1.5 p-5 text-xs">
+                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
                       <h3 className={Type.cardTitle}>{skin.name}</h3>
                       {skin.subtitle ? (
                         <div className="font-mono text-[11px] text-amber-300">{skin.subtitle}</div>

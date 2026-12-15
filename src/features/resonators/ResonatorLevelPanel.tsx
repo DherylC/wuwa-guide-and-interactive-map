@@ -136,10 +136,12 @@ export function ResonatorLevelPanel({ resonator }: ResonatorLevelPanelProps) {
                       alt=""
                       width={16}
                       height={16}
-                      className="h-4 w-4 shrink-0 object-contain"
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="pointer-events-none h-4 w-4 shrink-0 object-contain"
                     />
                   ) : null}
-                  <span className="truncate text-zinc-200">
+                  <span className="break-words text-zinc-200">
                     {statValue ? (
                       <>
                         <strong className="font-mono font-semibold text-amber-300 tabular-nums">

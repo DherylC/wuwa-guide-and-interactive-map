@@ -15,10 +15,10 @@
 
   --color-attr-aero: #34d399;
   --color-attr-electro: #c084fc;
-  --color-attr-fusion: #fb7185;
+  --color-attr-fusion: #f97316;
   --color-attr-glacio: #38bdf8;
   --color-attr-havoc: #e879f9;
-  --color-attr-spectro: #facc15;
+  --color-attr-spectro: #fde047;
 }
 
 @layer base {
@@ -38,11 +38,38 @@
     color: #f4f4f5;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   a[href] {
     cursor: pointer;
   }
+
+  img {
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .asset-wrapper,
+  [data-asset-wrapper] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-popup img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 /* Tactical dark overrides matching Solaris-3 ocean tiles */

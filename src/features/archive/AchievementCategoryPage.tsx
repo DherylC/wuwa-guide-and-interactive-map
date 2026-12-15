@@ -29,6 +29,7 @@ export function AchievementCategoryPage() {
     'Complete list of Wuthering Waves achievements, hidden conditions, and Astrite rewards.'
   );
 
+  // memo: expensive over full catalog
   const flattened = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
@@ -60,20 +61,19 @@ export function AchievementCategoryPage() {
   const pageItems = flattened.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
       <ArchiveBackHeader
         title={data ? `${data.name} Achievements` : 'Achievements'}
-        badge={`${flattened.length} Achievements`}
       />
 
       {loading ? <p className={Type.bodyMuted}>Loading achievement catalog…</p> : null}
       {error ? <p className="text-xs text-rose-300">{error}</p> : null}
 
       {data ? (
-        <div className="space-y-4">
-          <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="min-w-[200px] flex-1 space-y-1.5">
+        <div className="space-y-2 sm:space-y-4">
+          <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
+            <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+              <div className="w-full space-y-1 sm:space-y-1.5">
                 <label htmlFor="achievements-search" className={Type.label}>
                   Search
                 </label>
@@ -115,7 +115,7 @@ export function AchievementCategoryPage() {
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 border-t border-zinc-800/80 pt-3">
+            <div className="flex flex-wrap gap-1.5 border-t border-zinc-800/80 pt-2 sm:pt-3">
               <button
                 type="button"
                 onClick={() => {
@@ -151,7 +151,7 @@ export function AchievementCategoryPage() {
                   )}
                 >
                   {grp.iconUrl ? (
-                    <img src={grp.iconUrl} alt="" width={14} height={14} className="h-3.5 w-3.5 object-contain" />
+                    <img src={grp.iconUrl} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
                   ) : null}
                   <span>{grp.name}</span>
                   <span className="font-mono text-[10px] text-zinc-500">
@@ -189,7 +189,7 @@ export function AchievementCategoryPage() {
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-xs leading-relaxed text-zinc-300">{ach.desc}</p>
+                  <p className="break-words text-xs leading-relaxed text-zinc-300">{ach.desc}</p>
                 </div>
 
                 {ach.rewards.length > 0 ? (

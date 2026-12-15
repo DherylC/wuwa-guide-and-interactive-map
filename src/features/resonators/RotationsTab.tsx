@@ -73,7 +73,9 @@ function TimelineList({
                     alt=""
                     width={16}
                     height={16}
-                    className="h-4 w-4 shrink-0 rounded-sm object-cover"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="pointer-events-none h-4 w-4 shrink-0 rounded-sm object-cover"
                   />
                 ) : null}
                 <span>{step.resonatorName}</span>
@@ -85,7 +87,9 @@ function TimelineList({
                     alt=""
                     width={13}
                     height={13}
-                    className="h-3.5 w-3.5 shrink-0 object-contain"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="pointer-events-none h-3.5 w-3.5 shrink-0 object-contain"
                   />
                 ) : null}
                 <span>{step.action}</span>

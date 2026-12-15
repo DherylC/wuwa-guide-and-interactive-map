@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Funnel, MagnifyingGlass } from '@phosphor-icons/react';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import { RarityBadge } from '../../components/ui/AttributeBadge.tsx';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { CustomSelect } from '../../components/ui/CustomSelect.tsx';
 import { EntityBoxCard } from '../../components/ui/EntityBoxCard.tsx';
 import { MobileDetailModal } from '../../components/ui/MobileDetailModal.tsx';
@@ -32,6 +32,7 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
   const [mobileModalOpen, setMobileModalOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
+  // memo: expensive over full catalog
   const typeOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of items) {
@@ -45,6 +46,7 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
     ];
   }, [items]);
 
+  // memo: expensive over full catalog
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items
@@ -118,7 +120,7 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
         {activeItem.description ? (
           <div className="space-y-1">
             <span className={Type.label}>Usage / Effect</span>
-            <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-300">
+            <p className="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-300">
               {activeItem.description}
             </p>
           </div>
@@ -127,7 +129,7 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
         {activeItem.bgDescription ? (
           <div className="space-y-1 border-t border-zinc-800 pt-3">
             <span className={Type.label}>Lore</span>
-            <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-400">
+            <p className="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-400">
               {activeItem.bgDescription}
             </p>
           </div>
@@ -150,10 +152,10 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[200px] flex-1 space-y-1.5">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="w-full space-y-1.5">
             <label htmlFor="items-search" className={Type.label}>
               Search
             </label>
@@ -190,16 +192,14 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
             <Funnel size={14} />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
-
-          <span className={Type.monoSmall}>{filtered.length} Items</span>
         </div>
 
-        <CollapsibleContainer
+        <Collapsible
           open={mobileFiltersOpen}
           alwaysOpenFromSm
           allowOverflowWhenOpen
         >
-          <div className="flex flex-wrap items-end justify-between gap-4 border-t border-zinc-800/80 pt-3">
+          <div className="flex flex-wrap items-end justify-between gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
           <div className="w-full sm:w-64">
             <CustomSelect
               label="Category"
@@ -252,7 +252,7 @@ export function ItemsArchive({ items }: ItemsArchiveProps) {
             })}
           </div>
           </div>
-        </CollapsibleContainer>
+        </Collapsible>
       </div>
 
       <Pagination

@@ -5,7 +5,7 @@ import {
   RarityBadge,
   WeaponTypeBadge,
 } from '../../components/ui/AttributeBadge.tsx';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { CustomSlider } from '../../components/ui/CustomSlider.tsx';
 import { EntityBoxCard } from '../../components/ui/EntityBoxCard.tsx';
 import { FormattedGameText } from '../../components/ui/FormattedGameText.tsx';
@@ -43,6 +43,7 @@ export function WeaponsArchive({ weapons }: WeaponsArchiveProps) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [page, setPage] = useState<number>(1);
 
+  // memo: expensive over full catalog
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return weapons
@@ -184,17 +185,17 @@ export function WeaponsArchive({ weapons }: WeaponsArchiveProps) {
         ) : null}
 
         {activeWeapon.description ? (
-          <p className={Type.bodyMuted}>{activeWeapon.description}</p>
+          <p className={cn(Type.bodyMuted, 'break-words')}>{activeWeapon.description}</p>
         ) : null}
       </>
     );
   };
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[200px] flex-1 space-y-1.5">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="w-full space-y-1.5">
             <label htmlFor="weapons-search" className={Type.label}>
               Search
             </label>
@@ -231,12 +232,10 @@ export function WeaponsArchive({ weapons }: WeaponsArchiveProps) {
             <Funnel size={14} />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
-
-          <span className={Type.monoSmall}>{filtered.length} Weapons</span>
         </div>
 
-        <CollapsibleContainer open={mobileFiltersOpen} alwaysOpenFromSm>
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800/80 pt-3">
+        <Collapsible open={mobileFiltersOpen} alwaysOpenFromSm>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -272,7 +271,7 @@ export function WeaponsArchive({ weapons }: WeaponsArchiveProps) {
                   )}
                 >
                   {icon ? (
-                    <img src={icon} alt="" width={14} height={14} className="h-3.5 w-3.5 object-contain brightness-125" />
+                    <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain brightness-125" />
                   ) : null}
                   <span>{t}</span>
                 </button>
@@ -320,7 +319,7 @@ export function WeaponsArchive({ weapons }: WeaponsArchiveProps) {
             })}
           </div>
           </div>
-        </CollapsibleContainer>
+        </Collapsible>
       </div>
 
       <Pagination
@@ -362,6 +361,8 @@ export function WeaponsArchive({ weapons }: WeaponsArchiveProps) {
                         alt={weapon.weaponType}
                         width={18}
                         height={18}
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
                         className="h-4.5 w-4.5 rounded-full bg-[#09090b]/80 p-0.5 object-contain brightness-125"
                       />
                     ) : null

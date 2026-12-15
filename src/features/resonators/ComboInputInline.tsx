@@ -196,6 +196,8 @@ export function ComboInputInline({ combo, localDefinitions }: ComboInputInlinePr
                     src={seg.key.iconUrl}
                     alt={seg.key.keyName}
                     title={seg.key.keyName}
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
                     className="mx-0.5 inline-block h-4.5 w-auto align-middle object-contain"
                   />
                 ) : (
@@ -239,6 +241,8 @@ export function ComboInputInline({ combo, localDefinitions }: ComboInputInlinePr
                         src={k.iconUrl}
                         alt={k.keyName}
                         title={k.keyName}
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
                         className="inline-block h-4.5 w-auto align-middle object-contain"
                       />
                     ) : (

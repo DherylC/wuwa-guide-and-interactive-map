@@ -115,7 +115,7 @@ export function ArchivePage() {
                   className="group flex items-center justify-between gap-1.5 rounded border border-zinc-800 bg-[#09090b] px-2 py-1.5 text-xs transition-colors hover:border-amber-500/50 sm:px-3 sm:py-2"
                 >
                   <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-100 group-hover:text-amber-200">
-                    <span className="truncate">{s.name}</span>
+                    <span className="break-words">{s.name}</span>
                     {s.isBeta ? (
                       <span className="shrink-0 rounded border border-cyan-500/40 bg-cyan-500/10 px-1 font-mono text-[9px] text-cyan-300">
                         BETA
@@ -142,7 +142,7 @@ export function ArchivePage() {
                     className="group flex items-center justify-between gap-1.5 rounded border border-zinc-800 bg-[#09090b] px-2 py-1.5 text-xs transition-colors hover:border-amber-500/50 sm:px-3 sm:py-2"
                   >
                     <span className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-100 group-hover:text-amber-200">
-                      <span className="truncate">{w.name}</span>
+                      <span className="break-words">{w.name}</span>
                       {w.isBeta ? (
                         <span className="shrink-0 rounded border border-cyan-500/40 bg-cyan-500/10 px-1 font-mono text-[9px] text-cyan-300">
                           BETA
@@ -168,7 +168,7 @@ export function ArchivePage() {
                     className="group flex items-center justify-between gap-1.5 rounded border border-zinc-800 bg-[#09090b] px-2 py-1.5 text-xs transition-colors hover:border-cyan-500/50 sm:px-3 sm:py-2"
                   >
                     <span className="flex min-w-0 items-center gap-1.5 font-medium text-cyan-200 group-hover:text-cyan-100">
-                      <span className="truncate">{d.name}</span>
+                      <span className="break-words">{d.name}</span>
                       {d.isBeta ? (
                         <span className="shrink-0 rounded border border-cyan-500/40 bg-cyan-500/10 px-1 font-mono text-[9px] text-cyan-300">
                           BETA
@@ -332,7 +332,7 @@ export function ArchivePage() {
                           className="h-5.5 w-5.5 shrink-0 object-contain"
                         />
                       ) : null}
-                      <span className="truncate text-zinc-200">{grp.name}</span>
+                      <span className="break-words text-zinc-200">{grp.name}</span>
                     </span>
                     {grp.achievementCount ? (
                       <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
@@ -374,11 +374,11 @@ export function ArchivePage() {
                     <span className={Type.monoSmall}>{st.count} Quests</span>
                   </div>
                   <div className="space-y-4 py-1">
-                    {st.groups.slice(0, 6).map((g) => (
+                    {st.groups.map((g) => (
                       <div key={g.name} className="space-y-2">
                         <div className="text-xs font-medium text-zinc-300">{g.name}</div>
                         <div className="flex flex-wrap gap-2">
-                          {g.stories.slice(0, 6).map((q) => (
+                          {g.stories.map((q) => (
                             <Link
                               key={q.id}
                               to={`/archive/stories/${q.id}`}

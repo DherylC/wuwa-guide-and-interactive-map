@@ -116,12 +116,12 @@ export const ATTRIBUTE_META: Record<Attribute, AttributeMeta> = {
   },
   Fusion: {
     label: 'Fusion',
-    textClass: 'text-rose-300',
-    borderClass: 'border-rose-500/35',
-    bgClass: 'bg-rose-500/10',
-    filterActiveClass: 'border-rose-500/70 bg-rose-500/20 text-rose-200',
-    dotColor: '#fb7185',
-    shaderColors: ['#4c0519', '#e11d48', '#b45309', '#09090b'],
+    textClass: 'text-orange-300',
+    borderClass: 'border-orange-500/35',
+    bgClass: 'bg-orange-500/10',
+    filterActiveClass: 'border-orange-500/70 bg-orange-500/20 text-orange-200',
+    dotColor: '#f97316',
+    shaderColors: ['#431407', '#f97316', '#c2410c', '#09090b'],
   },
   Glacio: {
     label: 'Glacio',
@@ -143,12 +143,12 @@ export const ATTRIBUTE_META: Record<Attribute, AttributeMeta> = {
   },
   Spectro: {
     label: 'Spectro',
-    textClass: 'text-amber-300',
-    borderClass: 'border-amber-500/35',
-    bgClass: 'bg-amber-500/10',
-    filterActiveClass: 'border-amber-500/70 bg-amber-500/20 text-amber-200',
-    dotColor: '#facc15',
-    shaderColors: ['#451a03', '#d97706', '#ca8a04', '#09090b'],
+    textClass: 'text-yellow-300',
+    borderClass: 'border-yellow-500/35',
+    bgClass: 'bg-yellow-500/10',
+    filterActiveClass: 'border-yellow-500/70 bg-yellow-500/20 text-yellow-200',
+    dotColor: '#fde047',
+    shaderColors: ['#422006', '#facc15', '#a16207', '#09090b'],
   },
 };
 

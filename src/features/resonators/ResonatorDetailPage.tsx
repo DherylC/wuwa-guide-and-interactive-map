@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
   CaretLeft,
@@ -18,6 +17,12 @@ import { BetaHiddenNotice } from '../../components/ui/BetaHiddenNotice.tsx';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx';
 import { ShaderBackdrop } from '../../components/ui/ShaderBackdrop.tsx';
 import { db } from '../../db/schema.ts';
+import {
+  useEchoesCatalog,
+  useResonatorsCatalog,
+  useSonataSetsCatalog,
+  useWeaponsCatalog,
+} from '../../hooks/useCatalogData.ts';
 import { filterBetaVisible, useBetaMode } from '../../hooks/useBetaMode.ts';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { ATTRIBUTE_META } from '../../lib/attributes.ts';
@@ -69,7 +74,7 @@ function ResonatorImageCarousel({
   return (
     <div className="relative flex min-h-[360px] items-center justify-center border-b border-zinc-800/80 sm:min-h-[440px]">
       {slides.length > 0 ? (
-        <div className="w-full overflow-hidden">
+        <div className="asset-wrapper w-full overflow-hidden" onContextMenu={(e) => e.preventDefault()}>
           <div
             className="flex transition-transform duration-300 ease-out motion-reduce:transition-none"
             style={{ transform: `translateX(-${safeIndex * 100}%)` }}
@@ -77,7 +82,8 @@ function ResonatorImageCarousel({
             {slides.map((slide) => (
               <div
                 key={slide.url}
-                className="flex w-full shrink-0 items-center justify-center p-3"
+                className="asset-wrapper flex w-full shrink-0 items-center justify-center p-3"
+                onContextMenu={(e) => e.preventDefault()}
               >
                 <AssetImage
                   src={slide.url}
@@ -85,6 +91,7 @@ function ResonatorImageCarousel({
                   fallbackText={name}
                   width={380}
                   height={440}
+                  fit="contain"
                   className="h-[360px] w-full object-contain sm:h-[430px]"
                 />
               </div>
@@ -123,7 +130,7 @@ function ResonatorImageCarousel({
           </button>
 
           <div className="pointer-events-none absolute right-3 bottom-2.5 left-3 flex items-center justify-between gap-2">
-            <span className="max-w-[70%] truncate rounded border border-zinc-800 bg-[#09090b]/85 px-2 py-0.5 text-[11px] text-zinc-200">
+            <span className="min-w-0 break-words rounded border border-zinc-800 bg-[#09090b]/85 px-2 py-0.5 text-[11px] text-zinc-200">
               {activeSlide?.label ?? 'Portrait'}
             </span>
             <span className="rounded border border-zinc-800 bg-[#09090b]/85 px-2 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
@@ -141,7 +148,7 @@ export function ResonatorDetailPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const shareToken = searchParams.get('share');
-  const decodedShare = useMemo(() => decodeShareParam(shareToken), [shareToken]);
+  const decodedShare = decodeShareParam(shareToken);
 
   const defaultTab: DetailTab =
     decodedShare?.kind === 'build'
@@ -160,14 +167,13 @@ export function ResonatorDetailPage() {
   };
 
   const { showBeta } = useBetaMode();
-  const resonator = useLiveQuery(
-    () => (slug ? db.resonators.where('slug').equals(slug).first() : undefined),
-    [slug]
-  );
-  const allResonatorsRaw = useLiveQuery(() => db.resonators.toArray(), []);
-  const weaponsRaw = useLiveQuery(() => db.weapons.toArray(), []);
-  const echoesRaw = useLiveQuery(() => db.echoes.toArray(), []);
-  const sonataSetsRaw = useLiveQuery(() => db.sonataSets.toArray(), []);
+  const allResonatorsRaw = useResonatorsCatalog();
+  const weaponsRaw = useWeaponsCatalog();
+  const echoesRaw = useEchoesCatalog();
+  const sonataSetsRaw = useSonataSetsCatalog();
+  const resonator = slug && allResonatorsRaw
+    ? allResonatorsRaw.find((item) => item.slug === slug)
+    : undefined;
 
   const isBetaBlocked = Boolean(resonator?.isBeta && !showBeta);
 
@@ -175,18 +181,22 @@ export function ResonatorDetailPage() {
     resonator && !isBetaBlocked ? `/data/v1/characters/${resonator.id}.json` : null
   );
 
+  // memo: expensive over full catalog
   const allResonators = useMemo(
     () => filterBetaVisible(allResonatorsRaw ?? [], showBeta),
     [allResonatorsRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const weapons = useMemo(
     () => filterBetaVisible(weaponsRaw ?? [], showBeta),
     [weaponsRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const echoes = useMemo(
     () => filterBetaVisible(echoesRaw ?? [], showBeta),
     [echoesRaw, showBeta]
   );
+  // memo: expensive over full catalog
   const sonataSets = useMemo(
     () => filterBetaVisible(sonataSetsRaw ?? [], showBeta),
     [sonataSetsRaw, showBeta]
@@ -199,12 +209,8 @@ export function ResonatorDetailPage() {
       : 'Wuthering Waves Resonator details and build planner.'
   );
 
-  if (resonator === undefined) {
-    return (
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <p className={Type.bodyMuted}>Loading Resonator data…</p>
-      </div>
-    );
+  if (resonator === undefined && allResonatorsRaw === undefined) {
+    return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6" aria-busy="true" />;
   }
 
   if (isBetaBlocked) {
@@ -386,31 +392,31 @@ export function ResonatorDetailPage() {
                   {dossier?.talentName ? (
                     <div className="rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1.5">
                       <dt className="text-[10px] text-zinc-500">Forte Talent</dt>
-                      <dd className="truncate font-medium text-amber-300">{dossier.talentName}</dd>
+                      <dd className="break-words font-medium text-amber-300">{dossier.talentName}</dd>
                     </div>
                   ) : null}
                   {dossier?.voiceActors.en ? (
                     <div className="rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1.5">
                       <dt className="text-[10px] text-zinc-500">VA (EN)</dt>
-                      <dd className="truncate text-zinc-200">{dossier.voiceActors.en}</dd>
+                      <dd className="break-words text-zinc-200">{dossier.voiceActors.en}</dd>
                     </div>
                   ) : null}
                   {dossier?.voiceActors.jp ? (
                     <div className="rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1.5">
                       <dt className="text-[10px] text-zinc-500">VA (JP)</dt>
-                      <dd className="truncate text-zinc-200">{dossier.voiceActors.jp}</dd>
+                      <dd className="break-words text-zinc-200">{dossier.voiceActors.jp}</dd>
                     </div>
                   ) : null}
                   {dossier?.voiceActors.cn ? (
                     <div className="rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1.5">
                       <dt className="text-[10px] text-zinc-500">VA (CN)</dt>
-                      <dd className="truncate text-zinc-200">{dossier.voiceActors.cn}</dd>
+                      <dd className="break-words text-zinc-200">{dossier.voiceActors.cn}</dd>
                     </div>
                   ) : null}
                   {dossier?.voiceActors.ko ? (
                     <div className="rounded border border-zinc-800 bg-[#09090b] px-2.5 py-1.5">
                       <dt className="text-[10px] text-zinc-500">VA (KR)</dt>
-                      <dd className="truncate text-zinc-200">{dossier.voiceActors.ko}</dd>
+                      <dd className="break-words text-zinc-200">{dossier.voiceActors.ko}</dd>
                     </div>
                   ) : null}
                 </dl>
@@ -431,7 +437,9 @@ export function ResonatorDetailPage() {
                             alt=""
                             width={20}
                             height={20}
-                            className="mt-0.5 h-5 w-5 shrink-0 object-contain"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            className="pointer-events-none mt-0.5 h-5 w-5 shrink-0 object-contain"
                           />
                         ) : null}
                         <div className="min-w-0 flex-1">
@@ -484,7 +492,7 @@ export function ResonatorDetailPage() {
 
           {/* Combat Roles on top of Level Calculations */}
           {tags.length > 0 ? (
-            <section className="space-y-2.5 rounded-lg border border-zinc-800 bg-[#111114] p-4">
+            <section className="hidden space-y-2.5 rounded-lg border border-zinc-800 bg-[#111114] p-4 lg:block">
               <span className={Type.label}>Combat Roles</span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {tags.map((tagObj) => (
@@ -498,7 +506,9 @@ export function ResonatorDetailPage() {
                         alt=""
                         width={20}
                         height={20}
-                        className="mt-0.5 h-5 w-5 shrink-0 object-contain"
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="pointer-events-none mt-0.5 h-5 w-5 shrink-0 object-contain"
                       />
                     ) : null}
                     <div className="min-w-0 flex-1">

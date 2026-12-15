@@ -230,7 +230,9 @@ export function ForteSkillsTab({ resonator, dossier, dossierLoading }: ForteSkil
                       alt=""
                       width={24}
                       height={24}
-                      className="mt-0.5 h-6 w-6 shrink-0 object-contain"
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className="pointer-events-none mt-0.5 h-6 w-6 shrink-0 object-contain"
                     />
                   ) : null}
                   <div className="space-y-1 text-xs">

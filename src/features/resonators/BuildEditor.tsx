@@ -315,7 +315,7 @@ export function BuildEditor({
                 {isHp ? (
                   <Heart size={13} weight="bold" className="shrink-0 text-zinc-200" />
                 ) : icon ? (
-                  <img src={icon} alt="" width={13} height={13} className="h-3.5 w-3.5 object-contain" />
+                  <img src={icon} alt="" width={13} height={13} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
                 ) : null}
                 <span>{stat}</span>
               </button>

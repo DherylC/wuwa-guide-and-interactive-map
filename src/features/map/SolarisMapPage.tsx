@@ -37,7 +37,7 @@ function createRealMarkerIcon(iconUrl: string, collected: boolean): L.DivIcon {
     className: 'wuwa-real-marker',
     iconSize: [30, 30],
     iconAnchor: [15, 15],
-    html: `<img src="${iconUrl}" alt="" width="30" height="30" style="width:30px;height:30px;object-fit:contain;opacity:${opacity};filter:drop-shadow(0 2px 4px rgba(0,0,0,0.85));" />`,
+    html: `<img src="${iconUrl}" alt="" width="30" height="30" draggable="false" style="pointer-events:none;width:30px;height:30px;object-fit:contain;opacity:${opacity};filter:drop-shadow(0 2px 4px rgba(0,0,0,0.85));" />`,
   });
 }
 
@@ -98,10 +98,10 @@ export function SolarisMapPage() {
     [allCustomRoutes, activeMap.id]
   );
 
-  const closeMobileSettings = useCallback(() => {
+  const closeMobileSettings = () => {
     setMobileSettingsOpen(false);
     dismissModalLayer(MOBILE_SETTINGS_LAYER_ID);
-  }, []);
+  };
 
   // Participate in global LIFO Back / Escape modal stack while mobile settings drawer is open
   useEffect(() => {
@@ -190,14 +190,20 @@ export function SolarisMapPage() {
     routeLayerRef.current = routeGroup;
 
     let observer: ResizeObserver | undefined;
+    let resizeFrame = 0;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
-        map.invalidateSize({ animate: false });
+        if (resizeFrame !== 0) return;
+        resizeFrame = window.requestAnimationFrame(() => {
+          resizeFrame = 0;
+          map.invalidateSize({ animate: false });
+        });
       });
       observer.observe(container);
     }
 
     return () => {
+      if (resizeFrame !== 0) window.cancelAnimationFrame(resizeFrame);
       observer?.disconnect();
       map.remove();
       mapRef.current = null;
@@ -250,9 +256,7 @@ export function SolarisMapPage() {
       visibleCategoryIds.has(m.categoryId)
     );
 
-    const cappedMarkers = visibleMarkers.slice(0, 1500);
-
-    for (const pin of cappedMarkers) {
+    for (const pin of visibleMarkers) {
       const isCollected = collectedIds.has(pin.id);
       const leafletMarker = L.marker([pin.lat, pin.lng], {
         icon: createRealMarkerIcon(pin.iconUrl, isCollected),
@@ -263,7 +267,7 @@ export function SolarisMapPage() {
 
       const header = document.createElement('div');
       header.style.cssText = 'display:flex;align-items:center;gap:8px;';
-      header.innerHTML = `<img src="${pin.iconUrl}" width="26" height="26" style="width:26px;height:26px;object-fit:contain;" /><div><div style="font-weight:600;color:#f4f4f5;">${pin.title}</div><div style="color:#a1a1aa;margin-top:2px;">${pin.categoryGroup}${pin.cost ? ` · Cost ${pin.cost}` : ''}</div></div>`;
+      header.innerHTML = `<img src="${pin.iconUrl}" width="26" height="26" draggable="false" style="pointer-events:none;width:26px;height:26px;object-fit:contain;" /><div><div style="font-weight:600;color:#f4f4f5;">${pin.title}</div><div style="color:#a1a1aa;margin-top:2px;">${pin.categoryGroup}${pin.cost ? ` · Cost ${pin.cost}` : ''}</div></div>`;
       wrapper.appendChild(header);
 
       const btn = document.createElement('button');

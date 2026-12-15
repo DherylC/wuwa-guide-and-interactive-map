@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useMemo, useState } from 'react';
 import { Funnel, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { RarityBadge } from '../../components/ui/AttributeBadge.tsx';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { EntityBoxCard } from '../../components/ui/EntityBoxCard.tsx';
-import { db } from '../../db/schema.ts';
+import { useResonatorsCatalog } from '../../hooks/useCatalogData.ts';
 import { filterBetaVisible, useBetaMode } from '../../hooks/useBetaMode.ts';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { useIconCatalog } from '../../hooks/useIconCatalog.ts';
@@ -15,6 +14,7 @@ import {
   TIER_STYLES,
   rarityToTier,
 } from '../../lib/attributes.ts';
+import { prefetchBundle, prefetchBundleOnIdle } from '../../lib/bundleCache.ts';
 import { cn } from '../../lib/cn.ts';
 import { Type } from '../../styles/Type.ts';
 import type { Attribute, WeaponType } from '../../types/game.ts';
@@ -25,7 +25,7 @@ export function ResonatorsPage() {
     'Filter all Wuthering Waves Resonators by Attribute, Weapon Type, and Quality.'
   );
 
-  const resonators = useLiveQuery(() => db.resonators.toArray(), []);
+  const resonators = useResonatorsCatalog();
   const { showBeta } = useBetaMode();
   const icons = useIconCatalog();
 
@@ -35,11 +35,19 @@ export function ResonatorsPage() {
   const [rarityFilter, setRarityFilter] = useState<4 | 5 | 'All'>('All');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
+  // Warm dossier bundles in idle time so detail routes render without a fetch wait.
+  useEffect(() => {
+    const paths = (resonators ?? []).map((r) => `/data/v1/characters/${r.id}.json`);
+    return prefetchBundleOnIdle(paths);
+  }, [resonators]);
+
+  // memo: expensive over full catalog
   const visibleResonators = useMemo(
     () => filterBetaVisible(resonators ?? [], showBeta),
     [resonators, showBeta]
   );
 
+  // memo: expensive over full catalog
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return visibleResonators
@@ -66,17 +74,14 @@ export function ResonatorsPage() {
   const hasFilters = search !== '' || activeFilterCount > 0;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-5 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3 sm:gap-3 sm:pb-4">
         <h1 className={Type.pageTitle}>Resonators</h1>
-        <span className={Type.monoSmall}>
-          {filtered.length} / {visibleResonators.length} Resonators
-        </span>
       </div>
 
-      <div className="space-y-4 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[220px] flex-1 space-y-1.5">
+      <div className="space-y-2.5 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-4 sm:p-4">
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="w-full space-y-1.5">
             <label htmlFor="resonators-search" className={Type.label}>
               Search
             </label>
@@ -128,8 +133,8 @@ export function ResonatorsPage() {
           ) : null}
         </div>
 
-        <CollapsibleContainer open={mobileFiltersOpen} alwaysOpenFromSm>
-          <div className="grid grid-cols-1 gap-4 border-t border-zinc-800/80 pt-3 lg:grid-cols-12">
+        <Collapsible open={mobileFiltersOpen} alwaysOpenFromSm>
+          <div className="grid grid-cols-1 gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3 lg:grid-cols-12">
           <div className="space-y-1.5 lg:col-span-5">
             <span className={Type.label}>Attribute</span>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -163,7 +168,7 @@ export function ResonatorsPage() {
                     )}
                   >
                     {icon ? (
-                      <img src={icon} alt="" width={14} height={14} className="h-3.5 w-3.5 object-contain" />
+                      <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
                     ) : null}
                     <span>{attr}</span>
                   </button>
@@ -204,7 +209,7 @@ export function ResonatorsPage() {
                     )}
                   >
                     {icon ? (
-                      <img src={icon} alt="" width={14} height={14} className="h-3.5 w-3.5 object-contain brightness-125" />
+                      <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain brightness-125" />
                     ) : null}
                     <span>{wpn}</span>
                   </button>
@@ -250,7 +255,7 @@ export function ResonatorsPage() {
             </div>
           </div>
           </div>
-        </CollapsibleContainer>
+        </Collapsible>
       </div>
 
       {filtered.length === 0 ? (
@@ -269,6 +274,9 @@ export function ResonatorsPage() {
                 imageUrl={resonator.iconUrl}
                 rarity={resonator.rarity}
                 to={`/resonators/${resonator.slug}`}
+                onPrefetch={() =>
+                  prefetchBundle(`/data/v1/characters/${resonator.id}.json`)
+                }
                 topLeft={
                   resonator.isBeta ? (
                     <span className="rounded border border-cyan-500/50 bg-[#09090b]/90 px-1 py-0.5 font-mono text-[8px] font-semibold text-cyan-300 sm:px-1.5 sm:text-[9px]">
@@ -284,6 +292,8 @@ export function ResonatorsPage() {
                         alt={resonator.attribute}
                         width={22}
                         height={22}
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
                         className="h-3.5 w-3.5 object-contain sm:h-5.5 sm:w-5.5"
                       />
                     ) : null}
@@ -293,6 +303,8 @@ export function ResonatorsPage() {
                         alt={resonator.weaponType}
                         width={20}
                         height={20}
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
                         className="h-3.5 w-3.5 object-contain brightness-125 sm:h-5 sm:w-5"
                       />
                     ) : null}

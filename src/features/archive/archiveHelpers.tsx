@@ -1,38 +1,59 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowLeft } from '@phosphor-icons/react';
+import { getCachedBundle, loadBundle } from '../../lib/bundleCache.ts';
 import { Type } from '../../styles/Type.ts';
 
+interface BundleState<T> {
+  path: string | null;
+  data: T | null;
+  loading: boolean;
+  error: string | null;
+}
+
 export function useArchiveBundle<T>(path: string | null) {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(path));
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<BundleState<T>>(() => {
+    const cached = path ? getCachedBundle<T>(path) : undefined;
+    return {
+      path,
+      data: cached ?? null,
+      loading: Boolean(path) && cached === undefined,
+      error: null,
+    };
+  });
 
   useEffect(() => {
     if (!path) {
-      setData(null);
-      setLoading(false);
+      setState({ path: null, data: null, loading: false, error: null });
       return;
     }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
+    const cached = getCachedBundle<T>(path);
+    if (cached !== undefined) {
+      setState({ path, data: cached, loading: false, error: null });
+      return;
+    }
 
-    fetch(path)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Failed to load ${path} (${res.status})`);
-        return res.json() as Promise<T>;
-      })
+    let cancelled = false;
+    setState((prev) =>
+      prev.path === path
+        ? { ...prev, loading: true, error: null }
+        : { path, data: null, loading: true, error: null }
+    );
+
+    loadBundle<T>(path)
       .then((json) => {
         if (!cancelled) {
-          setData(json);
-          setLoading(false);
+          setState({ path, data: json, loading: false, error: null });
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Unable to load archive bundle.');
-          setLoading(false);
+          setState({
+            path,
+            data: null,
+            loading: false,
+            error: err instanceof Error ? err.message : 'Unable to load archive bundle.',
+          });
         }
       });
 
@@ -40,6 +61,12 @@ export function useArchiveBundle<T>(path: string | null) {
       cancelled = true;
     };
   }, [path]);
+
+  const cached = path ? getCachedBundle<T>(path) : undefined;
+  const stateMatches = state.path === path;
+  const data = cached ?? (stateMatches ? state.data : null);
+  const loading = Boolean(path) && cached === undefined && (stateMatches ? state.loading : true);
+  const error = stateMatches ? state.error : null;
 
   return { data, loading, error };
 }

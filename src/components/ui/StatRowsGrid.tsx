@@ -41,10 +41,12 @@ export function StatRowsGrid({ rows, className }: StatRowsGridProps) {
                   alt=""
                   width={16}
                   height={16}
-                  className="h-4 w-4 shrink-0 object-contain"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="pointer-events-none h-4 w-4 shrink-0 object-contain"
                 />
               ) : null}
-              <span className="truncate">{row.statName}</span>
+              <span className="break-words">{row.statName}</span>
             </span>
 
             <span className="shrink-0 font-mono text-sm font-semibold text-zinc-50 tabular-nums">

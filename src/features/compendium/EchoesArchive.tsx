@@ -7,7 +7,7 @@ import {
   SonataBadge,
   StatBadge,
 } from '../../components/ui/AttributeBadge.tsx';
-import { CollapsibleContainer } from '../../components/ui/CollapsibleContainer.tsx';
+import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { CustomSelect } from '../../components/ui/CustomSelect.tsx';
 import { CustomSlider } from '../../components/ui/CustomSlider.tsx';
 import { EntityBoxCard } from '../../components/ui/EntityBoxCard.tsx';
@@ -49,11 +49,9 @@ export function EchoesArchive({
   const [echoRarity, setEchoRarity] = useState<number>(5);
   const [page, setPage] = useState<number>(1);
 
-  const sonataMap = useMemo(
-    () => new Map(sonataSets.map((s) => [s.id, s])),
-    [sonataSets]
-  );
+  const sonataMap = new Map(sonataSets.map((s) => [s.id, s]));
 
+  // memo: expensive over full catalog
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return echoes
@@ -173,7 +171,7 @@ export function EchoesArchive({
         <div className="space-y-2">
           <span className={Type.label}>Substat Roll Ranges</span>
           <StatRowsGrid
-            rows={ECHO_SUBSTAT_RANGES.slice(0, 10).map((sub) => ({
+            rows={ECHO_SUBSTAT_RANGES.map((sub) => ({
               statName: sub.stat,
               value: `${sub.min}–${sub.max}`,
             }))}
@@ -184,10 +182,10 @@ export function EchoesArchive({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[210px] flex-1 space-y-1.5">
+    <div className="space-y-4 sm:space-y-5">
+      <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="w-full space-y-1.5">
             <label htmlFor="echoes-search" className={Type.label}>
               Search
             </label>
@@ -224,16 +222,14 @@ export function EchoesArchive({
             <Funnel size={14} />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
-
-          <span className={Type.monoSmall}>{filtered.length} Echoes</span>
         </div>
 
-        <CollapsibleContainer
+        <Collapsible
           open={mobileFiltersOpen}
           alwaysOpenFromSm
           allowOverflowWhenOpen
         >
-          <div className="flex flex-wrap items-end justify-between gap-4 border-t border-zinc-800/80 pt-3">
+          <div className="flex flex-wrap items-end justify-between gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
           <div className="flex items-center gap-1.5">
             <span className={cn(Type.label, 'mr-1')}>Cost</span>
             <button
@@ -291,7 +287,7 @@ export function EchoesArchive({
             />
           </div>
           </div>
-        </CollapsibleContainer>
+        </Collapsible>
       </div>
 
       <Pagination

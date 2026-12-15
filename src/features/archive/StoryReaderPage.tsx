@@ -32,6 +32,7 @@ function StoryDirectoryView() {
     'Browse all Main Quests, Companion Stories, Exploration Quests, and Side Quests with complete dialogue scripts.'
   );
 
+  // memo: expensive over full catalog
   const flatStories = useMemo(() => {
     const q = search.trim().toLowerCase();
     const out: Array<{ id: string; name: string; groupName: string; typeName: string }> = [];
@@ -61,14 +62,11 @@ function StoryDirectoryView() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      <ArchiveBackHeader
-        title="Story Quests & Dialogue Directory"
-        badge={`${flatStories.length} Quests`}
-      />
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <ArchiveBackHeader title="Story Quests & Dialogue Directory" />
 
-      <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#111114] p-4">
-        <div className="max-w-md space-y-1.5">
+      <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
+        <div className="w-full space-y-1 sm:space-y-1.5">
           <label htmlFor="story-directory-search" className={Type.label}>
             Search
           </label>
@@ -91,7 +89,7 @@ function StoryDirectoryView() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 border-t border-zinc-800/80 pt-3">
+        <div className="flex flex-wrap gap-1.5 border-t border-zinc-800/80 pt-2 sm:pt-3">
           <button
             type="button"
             onClick={() => {
@@ -149,10 +147,10 @@ function StoryDirectoryView() {
             className="group flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#111114] px-4 py-4 transition-colors hover:border-zinc-600"
           >
             <div className="min-w-0 space-y-1.5">
-              <h2 className={cn(Type.cardTitle, 'truncate group-hover:text-amber-200')}>
+              <h2 className={cn(Type.cardTitle, 'break-words group-hover:text-amber-200')}>
                 {q.name}
               </h2>
-              <div className="truncate font-mono text-[11px] text-zinc-400">
+              <div className="break-words font-mono text-[11px] text-zinc-400">
                 {q.typeName} · {q.groupName}
               </div>
             </div>
@@ -200,7 +198,7 @@ function StoryTranscriptView({ storyId }: { storyId: string }) {
           {data.questDesc ? (
             <div className="rounded-lg border border-zinc-800 bg-[#111114] p-5">
               <span className={Type.label}>Quest Synopsis</span>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-300">{data.questDesc}</p>
+              <p className="mt-2 break-words text-sm leading-relaxed text-zinc-300">{data.questDesc}</p>
             </div>
           ) : null}
 
@@ -229,7 +227,7 @@ function StoryTranscriptView({ storyId }: { storyId: string }) {
                     >
                       <div className="font-semibold text-cyan-300">{dl.speaker}</div>
                       {dl.text ? (
-                        <p className="mt-1.5 leading-relaxed text-zinc-200">{dl.text}</p>
+                        <p className="mt-1.5 break-words leading-relaxed text-zinc-200">{dl.text}</p>
                       ) : null}
                       {dl.options && dl.options.length > 0 ? (
                         <ul className="mt-2.5 space-y-1.5 border-l-2 border-amber-500/40 pl-3 text-[11px] text-amber-200">

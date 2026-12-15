@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { MagnifyingGlass, X } from '@phosphor-icons/react';
@@ -65,16 +65,16 @@ export function ArchiveCollectionPage() {
   const [activeScreen, setActiveScreen] = useState<ArchiveLoadingScreen | null>(null);
   const [screenModalZ, setScreenModalZ] = useState(600);
 
-  const closeScreenModal = useCallback(() => {
+  const closeScreenModal = () => {
     setActiveScreen(null);
     dismissModalLayer(LOADING_SCREEN_LAYER_ID);
-  }, []);
+  };
 
-  const openScreenModal = useCallback((screen: ArchiveLoadingScreen) => {
+  const openScreenModal = (screen: ArchiveLoadingScreen) => {
     setActiveScreen(screen);
     const layerZ = pushModalLayer(LOADING_SCREEN_LAYER_ID, () => setActiveScreen(null));
     setScreenModalZ(layerZ);
-  }, []);
+  };
 
   useEffect(
     () => () => {
@@ -90,6 +90,7 @@ export function ArchiveCollectionPage() {
 
   const q = search.trim().toLowerCase();
 
+  // memo: expensive over full catalog
   const items = useMemo(() => {
     if (kind === 'loading') {
       return filterBetaVisible(loadingScreensBundle.data ?? [], showBeta).filter(
@@ -148,7 +149,9 @@ export function ArchiveCollectionPage() {
               alt=""
               width={28}
               height={28}
-              className="h-7 w-7 shrink-0 rounded-full object-cover"
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              className="pointer-events-none h-7 w-7 shrink-0 rounded-full object-cover"
             />
           ) : null}
           <div className="min-w-0 flex-1 space-y-1">
@@ -161,6 +164,8 @@ export function ArchiveCollectionPage() {
                   alt={m.emojiName ?? ''}
                   width={40}
                   height={40}
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
                   className="h-10 w-10 object-contain"
                 />
                 {m.emojiName ? (
@@ -172,6 +177,8 @@ export function ArchiveCollectionPage() {
               <img
                 src={m.attachmentUrl}
                 alt=""
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
                 className="mt-1.5 max-h-32 rounded border border-zinc-800 object-contain"
               />
             ) : null}
@@ -182,10 +189,10 @@ export function ArchiveCollectionPage() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
-      <ArchiveBackHeader title={TITLES[kind]} badge={`${items.length} Entries`} />
+    <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <ArchiveBackHeader title={TITLES[kind]} />
 
-      <div className="max-w-md space-y-1.5">
+      <div className="w-full space-y-1 sm:space-y-1.5">
         <label htmlFor="archive-collection-search" className={Type.label}>
           Search
         </label>
@@ -227,7 +234,7 @@ export function ArchiveCollectionPage() {
                 <h2 className="font-display text-base font-semibold text-zinc-100">
                   {info.title}
                 </h2>
-                <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-300">
+                <p className="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-300">
                   {info.text}
                 </p>
               </div>
@@ -263,21 +270,23 @@ export function ArchiveCollectionPage() {
                 key={screen.id}
                 type="button"
                 onClick={() => openScreenModal(screen)}
-                className="group relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-zinc-800 bg-[#111114] text-left transition-colors hover:border-amber-400/60"
+                className="group flex w-full flex-col overflow-hidden rounded-lg border border-zinc-800 bg-[#111114] text-left transition-colors hover:border-amber-400/60"
               >
-                <AssetImage
-                  src={screen.imageUrl}
-                  alt={screen.title}
-                  fallbackText={screen.title}
-                  className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
-                />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 space-y-1 p-4">
+                <div className="relative aspect-[16/9] w-full overflow-hidden">
+                  <AssetImage
+                    src={screen.imageUrl}
+                    alt={screen.title}
+                    fallbackText={screen.title}
+                    className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                </div>
+                <div className="space-y-1 border-t border-zinc-800 p-3 sm:p-4">
                   <h2 className="font-display text-base font-semibold text-amber-300 sm:text-lg">
                     {screen.title}
                   </h2>
                   {screen.description ? (
-                    <p className="line-clamp-2 text-xs leading-relaxed text-zinc-200">
+                    <p className="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-300">
                       {screen.description}
                     </p>
                   ) : null}
@@ -296,7 +305,7 @@ export function ArchiveCollectionPage() {
               className="space-y-1.5 rounded-lg border border-zinc-800 bg-[#111114] p-4"
             >
               <h2 className={Type.cardTitle}>{term.title}</h2>
-              <p className="text-xs leading-relaxed text-zinc-400">
+              <p className="break-words text-xs leading-relaxed text-zinc-400">
                 <FormattedGameText text={term.description} />
               </p>
             </article>
@@ -338,7 +347,9 @@ export function ArchiveCollectionPage() {
                   alt=""
                   width={56}
                   height={20}
-                  className="h-5 w-14 shrink-0 rounded object-cover"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="pointer-events-none h-5 w-14 shrink-0 rounded object-cover"
                 />
               ) : null}
             </div>
@@ -373,7 +384,7 @@ export function ArchiveCollectionPage() {
                   className="h-10 w-10 shrink-0 rounded-full border border-zinc-800 bg-zinc-950 object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-medium text-zinc-100">{chat.name}</div>
+                  <div className="break-words text-xs font-medium text-zinc-100">{chat.name}</div>
                   <div className="font-mono text-[11px] text-zinc-400">
                     {chat.isGroupChat ? `Group · ${chat.peopleNum}` : 'Direct'}
                   </div>
@@ -434,7 +445,7 @@ export function ArchiveCollectionPage() {
             if (e.target === e.currentTarget) closeScreenModal();
           }}
         >
-          <div className="woowa-modal-enter flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-zinc-700 bg-[#111114]">
+          <div className="woowa-modal-enter flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-zinc-700 bg-[#111114]">
             <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
               <h2 className="font-display text-base font-semibold text-amber-300">
                 {activeScreen.title}

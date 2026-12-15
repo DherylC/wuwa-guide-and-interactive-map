@@ -547,7 +547,7 @@ function normalizeCharacter(
         const attr = rawAttr as Record<string, unknown>;
         const label = cleanText(attr.attributeName);
         const vals = Array.isArray(attr.values)
-          ? attr.values.slice(0, 10).map((v) => String(v))
+          ? attr.values.map((v) => String(v))
           : [];
         return { label, values: vals };
       })
@@ -1083,13 +1083,28 @@ async function fetchArchiveTopics(
   }
 
   if (termRes?.termList) {
-    archive.terms = termRes.termList
-      .map((t) => {
-        const id = String(t.Id ?? '');
+    // The list endpoint truncates TermDesc (often mid HTML tag); the detail
+    // endpoint carries the complete description, so hydrate every term.
+    const listedTerms = termRes.termList.map((t) => ({
+      source: t,
+      id: String(t.Id ?? ''),
+    }));
+    const detailedTerms = await mapConcurrent(listedTerms, 8, async ({ id, source }) => {
+      if (!id) return null;
+      try {
+        return await fetchJson<Record<string, unknown>>(`${API_BASE}/en/term/${id}`);
+      } catch {
+        return null;
+      }
+    });
+
+    archive.terms = listedTerms
+      .map(({ source, id }, idx) => {
+        const detail = detailedTerms[idx];
         return {
           id,
-          title: cleanText(t.TermTitle) || cleanText(t.TermName),
-          description: cleanText(t.TermDesc),
+          title: cleanText(detail?.TermTitle ?? source.TermTitle) || cleanText(source.TermName),
+          description: cleanRichSkillText(detail?.TermDesc ?? source.TermDesc),
           ...(relTermIds && !relTermIds.has(id) ? { isBeta: true } : {}),
         };
       })

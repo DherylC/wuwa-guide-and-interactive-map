@@ -37,7 +37,7 @@ export function pickDefaultVisibleCategories(categories: WorldMapCategory[]): Se
   );
 
   if (essential.length > 0) {
-    return new Set(essential.slice(0, 14).map((c) => c.id));
+    return new Set(essential.map((c) => c.id));
   }
-  return new Set(categories.slice(0, 6).map((c) => c.id));
+  return new Set(categories.map((c) => c.id));
 }

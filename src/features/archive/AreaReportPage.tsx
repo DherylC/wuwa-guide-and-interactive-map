@@ -46,7 +46,9 @@ export function AreaReportPage() {
                         alt=""
                         width={18}
                         height={18}
-                        className="h-4.5 w-4.5 object-contain"
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="pointer-events-none h-4.5 w-4.5 object-contain"
                       />
                     ) : null}
                     <h2 className={Type.sectionHeading}>{rep.title}</h2>
@@ -67,7 +69,7 @@ export function AreaReportPage() {
                   </div>
                 ) : null}
 
-                <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-300">
+                <p className="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-300">
                   {rep.content}
                 </p>
               </article>

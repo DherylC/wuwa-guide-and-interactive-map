@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
@@ -23,12 +22,8 @@ export function DpMatrixPage() {
   const isBetaBlocked = Boolean(currentEntry?.isBeta && !showBeta);
 
   const resonators = useLiveQuery(() => db.resonators.toArray(), []) ?? [];
-  const slugById = useMemo(
-    () =>
-      new Map(
-        filterBetaVisible(resonators, showBeta).map((r) => [r.id, r.slug])
-      ),
-    [resonators, showBeta]
+  const slugById = new Map(
+    filterBetaVisible(resonators, showBeta).map((r) => [r.id, r.slug])
   );
   const { data, loading, error } = useArchiveBundle<ArchiveDpMatrixBundle>(
     season && !isBetaBlocked ? `/data/v1/archive/dpmatrix/${season}.json` : null
@@ -106,7 +101,9 @@ export function DpMatrixPage() {
                           alt=""
                           width={24}
                           height={24}
-                          className="mt-0.5 h-6 w-6 shrink-0 object-contain"
+                          draggable={false}
+                          onContextMenu={(e) => e.preventDefault()}
+                          className="pointer-events-none mt-0.5 h-6 w-6 shrink-0 object-contain"
                         />
                       ) : null}
                       <div className="space-y-1 text-xs">

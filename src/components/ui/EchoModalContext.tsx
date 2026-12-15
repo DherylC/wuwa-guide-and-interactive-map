@@ -3,6 +3,8 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
 } from 'react';
 import { Link } from 'react-router';
@@ -53,7 +55,14 @@ export function EchoModalProvider({ children }: { children: ReactNode }) {
   const [activeEcho, setActiveEcho] = useState<Echo | null>(null);
   const [echoRarity, setEchoRarity] = useState<number>(5);
   const [zIndex, setZIndex] = useState(600);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const { showBeta } = useBetaMode();
+
+  useEffect(() => {
+    if (activeEcho && contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+  }, [activeEcho]);
 
   const sonataSetsRaw = useLiveQuery(() => db.sonataSets.toArray(), []) ?? [];
   const sonataSets = filterBetaVisible(sonataSetsRaw, showBeta);
@@ -91,7 +100,7 @@ export function EchoModalProvider({ children }: { children: ReactNode }) {
             if (e.target === e.currentTarget) closeEchoModal();
           }}
         >
-          <div className="woowa-modal-enter relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-zinc-700 bg-[#111114]">
+          <div className="woowa-modal-enter relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-zinc-700 bg-[#111114]">
             <div className="flex items-start justify-between gap-4 border-b border-zinc-800 p-5">
               <div className="flex items-start gap-3.5">
                 <AssetImage
@@ -129,7 +138,10 @@ export function EchoModalProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
 
-            <div className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs">
+            <div
+              ref={contentRef}
+              className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs"
+            >
               <div className="space-y-2 border-b border-zinc-800 pb-4">
                 <CustomSlider
                   label="Echo Rarity"
@@ -177,7 +189,7 @@ export function EchoModalProvider({ children }: { children: ReactNode }) {
               <div className="space-y-2">
                 <span className={Type.label}>Substat Roll Ranges</span>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {ECHO_SUBSTAT_RANGES.slice(0, 10).map((sub) => (
+                  {ECHO_SUBSTAT_RANGES.map((sub) => (
                     <StatBadge
                       key={sub.stat}
                       statName={sub.stat}

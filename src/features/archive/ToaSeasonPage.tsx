@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import { BetaHiddenNotice } from '../../components/ui/BetaHiddenNotice.tsx';
 import { CustomSelect } from '../../components/ui/CustomSelect.tsx';
+import { useEnemyModal } from '../../components/ui/EnemyModalContext.tsx';
 import { FormattedGameText } from '../../components/ui/FormattedGameText.tsx';
 import { db } from '../../db/schema.ts';
 import { filterBetaVisible, useBetaMode } from '../../hooks/useBetaMode.ts';
@@ -15,6 +16,7 @@ import { ArchiveBackHeader, useArchiveBundle } from './archiveHelpers.tsx';
 export function ToaSeasonPage() {
   const { seasonId = '' } = useParams<{ seasonId: string }>();
   const navigate = useNavigate();
+  const { openEnemyModal } = useEnemyModal();
   const { showBeta } = useBetaMode();
   const archive = useLiveQuery(() => db.archive.get('current'), []);
   const allSeasons = archive?.endgame.toaSeasons ?? [];
@@ -124,7 +126,9 @@ export function ToaSeasonPage() {
                                     alt=""
                                     width={16}
                                     height={16}
-                                    className="mt-0.5 h-4 w-4 shrink-0 object-contain"
+                                    draggable={false}
+                                    onContextMenu={(e) => e.preventDefault()}
+                                    className="pointer-events-none mt-0.5 h-4 w-4 shrink-0 object-contain"
                                   />
                                 ) : null}
                                 <FormattedGameText text={b.desc} />
@@ -144,9 +148,16 @@ export function ToaSeasonPage() {
                           )}
                         >
                           {floor.monsters.map((m, mIdx) => (
-                            <div
+                            <button
                               key={`${m.id}-${mIdx}`}
-                              className="flex items-center gap-3 rounded border border-zinc-800 bg-[#111114] p-2.5 text-xs"
+                              type="button"
+                              onClick={() =>
+                                openEnemyModal({
+                                  ...m,
+                                  context: `${data?.name ?? 'Tower of Adversity'} · ${area.areaName} · Floor ${floor.floor}`,
+                                })
+                              }
+                              className="flex w-full items-center gap-3 rounded border border-zinc-800 bg-[#111114] p-2.5 text-left text-xs transition-colors hover:border-amber-500/50 hover:bg-[#18181c]"
                             >
                               <AssetImage
                                 src={m.iconUrl}
@@ -158,7 +169,7 @@ export function ToaSeasonPage() {
                               />
                               <div className="min-w-0 flex-1 space-y-0.5">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="truncate font-medium text-zinc-100">{m.name}</span>
+                                  <span className="break-words font-medium text-zinc-100">{m.name}</span>
                                   {m.attributes.map((a, aIdx) =>
                                     a.iconUrl ? (
                                       <img
@@ -167,6 +178,8 @@ export function ToaSeasonPage() {
                                         alt={a.name}
                                         width={14}
                                         height={14}
+                                        draggable={false}
+                                        onContextMenu={(e) => e.preventDefault()}
                                         className="h-3.5 w-3.5 shrink-0 object-contain"
                                       />
                                     ) : null
@@ -178,7 +191,7 @@ export function ToaSeasonPage() {
                                   {m.atk ? <span>ATK {m.atk.toLocaleString()}</span> : null}
                                 </div>
                               </div>
-                            </div>
+                            </button>
                           ))}
                         </div>
                       ) : null}

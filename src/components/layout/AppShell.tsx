@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import {
   Archive,
@@ -5,8 +6,10 @@ import {
   Compass,
   Database,
   GearSix,
+  List,
   UsersThree,
   WarningCircle,
+  X,
 } from '@phosphor-icons/react';
 import type { SyncStatusState } from '../../db/sync.ts';
 import { cn } from '../../lib/cn.ts';
@@ -28,6 +31,11 @@ const NAV_ITEMS = [
 export function AppShell({ syncState }: AppShellProps) {
   const location = useLocation();
   const isMapRoute = location.pathname.startsWith('/map');
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.key, location.pathname, location.search, location.hash]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#09090b] text-zinc-100">
@@ -69,31 +77,49 @@ export function AppShell({ syncState }: AppShellProps) {
                 Syncing cache…
               </span>
             ) : null}
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav-menu"
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-800 bg-[#111114] text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-100 md:hidden"
+            >
+              {menuOpen ? <X size={18} /> : <List size={18} />}
+            </button>
           </div>
         </div>
 
-        <nav
-          aria-label="Mobile navigation"
-          className="flex items-center justify-between gap-1 overflow-x-auto border-t border-zinc-900 px-3 py-1.5 md:hidden"
+        <div
+          id="mobile-nav-menu"
+          className={cn(
+            'grid overflow-hidden border-t border-zinc-900 transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none md:hidden',
+            menuOpen ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
+          )}
         >
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  'inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
-                  isActive
-                    ? 'bg-zinc-800 text-zinc-50'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                )
-              }
-            >
-              <Icon size={14} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
+          <div className="min-h-0 overflow-hidden">
+            <nav aria-label="Mobile navigation" className="flex flex-col gap-1 px-3 py-2">
+              {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={() => setMenuOpen(false)}
+                  className={({ isActive }) =>
+                    cn(
+                      'inline-flex min-h-[40px] items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-zinc-800 text-zinc-50'
+                        : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                    )
+                  }
+                >
+                  <Icon size={16} weight="regular" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+        </div>
       </header>
 
       {syncState.status === 'error' && syncState.error ? (

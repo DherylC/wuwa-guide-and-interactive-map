@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/schema.ts';
 import type { IconCatalog } from '../types/game.ts';
+import { useCachedIcons } from './useCatalogData.ts';
 
 export function useIconCatalog(): IconCatalog | undefined {
-  return useLiveQuery(() => db.icons.get('current'), []);
+  return useCachedIcons();
 }
 
 export function resolveStatIcon(

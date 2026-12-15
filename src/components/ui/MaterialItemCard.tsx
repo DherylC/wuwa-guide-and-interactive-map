@@ -45,15 +45,16 @@ export function MaterialItemCard({
     >
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 w-max max-w-[220px] -translate-x-1/2 truncate rounded border border-zinc-700 bg-[#09090b]/95 px-2 py-1 font-sans text-[11px] font-medium leading-tight text-zinc-100 opacity-0 transition-opacity duration-100 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+        className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 w-max max-w-[220px] -translate-x-1/2 break-words rounded border border-zinc-700 bg-[#09090b]/95 px-2 py-1 font-sans text-[11px] font-medium leading-tight text-zinc-100 opacity-0 transition-opacity duration-100 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
       >
         {name}
       </span>
 
       <span className="flex h-full w-full flex-col overflow-hidden rounded-[5px]">
         <span
+          onContextMenu={(e) => e.preventDefault()}
           className={cn(
-            'relative flex w-full flex-1 items-center justify-center overflow-hidden',
+            'asset-wrapper relative flex w-full flex-1 items-center justify-center overflow-hidden',
             size === 'sm' ? 'p-1.5 pb-3' : 'p-2 pb-3.5'
           )}
         >

@@ -49,16 +49,16 @@ export function encodeBuildShare(build: UserBuild): string {
   const payload = {
     v: 1,
     resonatorId: build.resonatorId,
-    name: build.name.slice(0, 80),
+    name: build.name,
     weaponId: build.weaponId,
     weaponRefinement: build.weaponRefinement,
     sonataSetId: build.sonataSetId,
     secondarySonataSetId: build.secondarySonataSetId,
     echoPattern: build.echoPattern,
-    echoSlots: build.echoSlots.slice(0, 5),
-    substatPriority: build.substatPriority.slice(0, 6),
+    echoSlots: build.echoSlots,
+    substatPriority: build.substatPriority,
     targetStats: build.targetStats,
-    notes: build.notes.slice(0, 400),
+    notes: build.notes,
   };
   return `b.${toBase64Url(JSON.stringify(payload))}`;
 }
@@ -67,11 +67,11 @@ export function encodeRotationShare(rotation: UserRotation): string {
   const payload = {
     v: 1,
     resonatorId: rotation.resonatorId,
-    name: rotation.name.slice(0, 80),
-    teamResonatorIds: rotation.teamResonatorIds.slice(0, 3),
+    name: rotation.name,
+    teamResonatorIds: rotation.teamResonatorIds,
     cycleDurationSeconds: rotation.cycleDurationSeconds,
-    steps: rotation.steps.slice(0, 24),
-    notes: rotation.notes.slice(0, 400),
+    steps: rotation.steps,
+    notes: rotation.notes,
   };
   return `r.${toBase64Url(JSON.stringify(payload))}`;
 }
@@ -99,7 +99,6 @@ export function decodeShareParam(param: string | null): DecodedSharePayload | nu
       const slots = Array.isArray(parsed.echoSlots)
         ? parsed.echoSlots
             .filter(isObject)
-            .slice(0, 5)
             .map((s, idx) => ({
               slotIndex: typeof s.slotIndex === 'number' ? s.slotIndex : idx,
               cost: (s.cost === 4 || s.cost === 3 || s.cost === 1 ? s.cost : 1) as 1 | 3 | 4,
@@ -108,14 +107,14 @@ export function decodeShareParam(param: string | null): DecodedSharePayload | nu
             }))
         : [];
       const substats = Array.isArray(parsed.substatPriority)
-        ? parsed.substatPriority.filter((x): x is string => typeof x === 'string').slice(0, 6)
+        ? parsed.substatPriority.filter((x): x is string => typeof x === 'string')
         : [];
       const ts = isObject(parsed.targetStats) ? parsed.targetStats : {};
       return {
         kind: 'build',
         data: {
           resonatorId: parsed.resonatorId,
-          name: parsed.name.slice(0, 80),
+          name: parsed.name,
           weaponId: typeof parsed.weaponId === 'string' ? parsed.weaponId : '',
           weaponRefinement,
           sonataSetId: typeof parsed.sonataSetId === 'string' ? parsed.sonataSetId : '',
@@ -132,7 +131,7 @@ export function decodeShareParam(param: string | null): DecodedSharePayload | nu
             critDmg: typeof ts.critDmg === 'string' ? ts.critDmg : undefined,
             energyRegen: typeof ts.energyRegen === 'string' ? ts.energyRegen : undefined,
           },
-          notes: typeof parsed.notes === 'string' ? parsed.notes.slice(0, 400) : '',
+          notes: typeof parsed.notes === 'string' ? parsed.notes : '',
         },
       };
     } catch {
@@ -148,12 +147,11 @@ export function decodeShareParam(param: string | null): DecodedSharePayload | nu
       if (!isObject(parsed) || parsed.v !== 1) return null;
       if (typeof parsed.resonatorId !== 'string' || typeof parsed.name !== 'string') return null;
       const teamResonatorIds = Array.isArray(parsed.teamResonatorIds)
-        ? parsed.teamResonatorIds.filter((x): x is string => typeof x === 'string').slice(0, 3)
+        ? parsed.teamResonatorIds.filter((x): x is string => typeof x === 'string')
         : [];
       const steps = Array.isArray(parsed.steps)
         ? parsed.steps
             .filter(isObject)
-            .slice(0, 24)
             .map((step, idx) => {
               const rawAction = String(step.action ?? 'Skill') as RotationActionType;
               const action: RotationActionType = VALID_ACTIONS.has(rawAction) ? rawAction : 'Skill';
@@ -163,11 +161,11 @@ export function decodeShareParam(param: string | null): DecodedSharePayload | nu
                 resonatorName:
                   typeof step.resonatorName === 'string' ? step.resonatorName : 'Resonator',
                 action,
-                label: typeof step.label === 'string' ? step.label.slice(0, 80) : action,
+                label: typeof step.label === 'string' ? step.label : action,
                 concertoDelta:
                   typeof step.concertoDelta === 'number' ? step.concertoDelta : undefined,
                 timingNote:
-                  typeof step.timingNote === 'string' ? step.timingNote.slice(0, 80) : undefined,
+                  typeof step.timingNote === 'string' ? step.timingNote : undefined,
               };
             })
         : [];
@@ -176,14 +174,14 @@ export function decodeShareParam(param: string | null): DecodedSharePayload | nu
         kind: 'rotation',
         data: {
           resonatorId: parsed.resonatorId,
-          name: parsed.name.slice(0, 80),
+          name: parsed.name,
           teamResonatorIds,
           cycleDurationSeconds:
             typeof parsed.cycleDurationSeconds === 'number'
               ? parsed.cycleDurationSeconds
               : undefined,
           steps,
-          notes: typeof parsed.notes === 'string' ? parsed.notes.slice(0, 400) : '',
+          notes: typeof parsed.notes === 'string' ? parsed.notes : '',
         },
       };
     } catch {

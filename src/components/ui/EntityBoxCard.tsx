@@ -12,6 +12,8 @@ interface EntityBoxCardProps {
   tier?: TierColorKey;
   to?: string;
   onClick?: () => void;
+  /** Warms the destination's detail bundle on hover/focus so navigation renders instantly. */
+  onPrefetch?: () => void;
   selected?: boolean;
   topRight?: ReactNode;
   topLeft?: ReactNode;
@@ -25,6 +27,7 @@ export function EntityBoxCard({
   tier,
   to,
   onClick,
+  onPrefetch,
   selected = false,
   topRight,
   topLeft,
@@ -41,7 +44,10 @@ export function EntityBoxCard({
 
   const inner = (
     <>
-      <div className="relative aspect-square w-full overflow-hidden bg-zinc-950/90">
+      <div
+        className="asset-wrapper relative aspect-square w-full overflow-hidden bg-zinc-950/90"
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <AssetImage
           src={imageUrl}
           alt={name}
@@ -65,7 +71,7 @@ export function EntityBoxCard({
       <div className="flex min-h-[2.125rem] items-center justify-center px-1.5 py-1 text-center sm:min-h-[2.75rem] sm:px-2 sm:py-1.5">
         <span
           className={cn(
-            'line-clamp-2 text-[11px] font-medium leading-tight text-zinc-100 transition-colors sm:text-xs',
+            'break-words text-[11px] font-medium leading-tight text-zinc-100 transition-colors sm:text-xs',
             style.textHover
           )}
         >
@@ -79,14 +85,25 @@ export function EntityBoxCard({
 
   if (to) {
     return (
-      <Link to={to} className={cardClasses}>
+      <Link
+        to={to}
+        className={cardClasses}
+        onPointerEnter={onPrefetch}
+        onFocus={onPrefetch}
+      >
         {inner}
       </Link>
     );
   }
 
   return (
-    <button type="button" onClick={onClick} className={cardClasses}>
+    <button
+      type="button"
+      onClick={onClick}
+      onPointerEnter={onPrefetch}
+      onFocus={onPrefetch}
+      className={cardClasses}
+    >
       {inner}
     </button>
   );
