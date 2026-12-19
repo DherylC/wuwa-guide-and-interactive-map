@@ -1,6 +1,6 @@
 import { Heart, Star } from '@phosphor-icons/react';
 import { resolveStatIcon, useIconCatalog } from '../../hooks/useIconCatalog.ts';
-import { ATTRIBUTE_META } from '../../lib/attributes.ts';
+import { ATTRIBUTE_META, TIER_STYLES, rarityToTier } from '../../lib/attributes.ts';
 import { cn } from '../../lib/cn.ts';
 import type { Attribute, Echo, Rarity, SonataSet, Weapon, WeaponType } from '../../types/game.ts';
 import type { EchoSetupPattern } from '../../types/user.ts';
@@ -149,7 +149,7 @@ export function SonataBadge({
     active
       ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200'
       : 'border-zinc-800 bg-[#09090b] text-zinc-200',
-    onClick && 'hover:border-zinc-600',
+    onClick && 'cursor-pointer hover:border-zinc-500',
     className
   );
 
@@ -281,6 +281,7 @@ interface WeaponItemBadgeProps {
   weapon?: Pick<Weapon, 'name' | 'iconUrl' | 'rarity'>;
   fallbackName?: string;
   refinement?: number;
+  onClick?: () => void;
   className?: string;
 }
 
@@ -288,16 +289,14 @@ export function WeaponItemBadge({
   weapon,
   fallbackName,
   refinement,
+  onClick,
   className,
 }: WeaponItemBadgeProps) {
   const label = weapon?.name ?? fallbackName ?? 'Weapon';
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded border border-zinc-800 bg-[#09090b] px-2 py-0.5 text-xs text-zinc-200',
-        className
-      )}
-    >
+  const tierStyle = weapon ? TIER_STYLES[rarityToTier(weapon.rarity)] : null;
+
+  const content = (
+    <>
       {weapon?.iconUrl ? (
         <img
           src={weapon.iconUrl}
@@ -309,12 +308,30 @@ export function WeaponItemBadge({
           className="pointer-events-none h-4.5 w-4.5 shrink-0 object-contain"
         />
       ) : null}
-      <span className="font-medium text-zinc-100">{label}</span>
+      <span className={cn('font-medium', tierStyle?.text ?? 'text-zinc-100')}>
+        {label}
+      </span>
       {refinement ? (
-        <span className="font-mono text-[11px] text-amber-300">R{refinement}</span>
+        <span className="font-mono text-[11px] text-zinc-300">R{refinement}</span>
       ) : null}
-    </span>
+    </>
   );
+
+  const classes = cn(
+    'inline-flex items-center gap-1.5 rounded border border-zinc-800 bg-[#09090b] px-2 py-0.5 text-xs text-zinc-200 transition-colors',
+    onClick && cn('cursor-pointer', tierStyle?.borderHover ?? 'hover:border-zinc-500'),
+    className
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={classes}>
+        {content}
+      </button>
+    );
+  }
+
+  return <span className={classes}>{content}</span>;
 }
 
 interface SkillNameBadgeProps {

@@ -8,6 +8,7 @@ import { AssetImage } from './AssetImage.tsx';
 interface EntityBoxCardProps {
   name: string;
   imageUrl?: string;
+  imageFit?: 'cover' | 'contain';
   rarity?: Rarity;
   tier?: TierColorKey;
   to?: string;
@@ -17,12 +18,15 @@ interface EntityBoxCardProps {
   selected?: boolean;
   topRight?: ReactNode;
   topLeft?: ReactNode;
+  bottomRight?: ReactNode;
+  sublabel?: ReactNode;
   className?: string;
 }
 
 export function EntityBoxCard({
   name,
   imageUrl,
+  imageFit = 'cover',
   rarity = 4,
   tier,
   to,
@@ -31,21 +35,25 @@ export function EntityBoxCard({
   selected = false,
   topRight,
   topLeft,
+  bottomRight,
+  sublabel,
   className,
 }: EntityBoxCardProps) {
   const resolvedTier = tier ?? rarityToTier(rarity);
   const style = TIER_STYLES[resolvedTier];
 
   const cardClasses = cn(
-    'group relative flex flex-col overflow-hidden rounded-md border bg-[#111114] text-left transition-colors',
+    'group relative flex h-full flex-col overflow-hidden rounded-md border bg-[#111114] text-left transition-colors',
     selected ? style.selectedCard : cn('border-zinc-800', style.borderHover),
     className
   );
 
-  const inner = (
+  const hasSplitInteraction = Boolean(bottomRight && onClick && !to);
+
+  const body = (
     <>
       <div
-        className="asset-wrapper relative aspect-square w-full overflow-hidden bg-zinc-950/90"
+        className="asset-wrapper relative aspect-square w-full shrink-0 overflow-hidden bg-zinc-950/90"
         onContextMenu={(e) => e.preventDefault()}
       >
         <AssetImage
@@ -54,7 +62,11 @@ export function EntityBoxCard({
           fallbackText={name}
           width={180}
           height={180}
-          className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-105"
+          fit={imageFit}
+          className={cn(
+            'h-full w-full transition-transform duration-200 ease-out group-hover:scale-105 motion-reduce:transition-none',
+            imageFit === 'contain' ? 'object-contain p-2' : 'object-cover'
+          )}
         />
         {topLeft ? (
           <div className="pointer-events-none absolute top-1 left-1 z-10 sm:top-1.5 sm:left-1.5">
@@ -66,9 +78,14 @@ export function EntityBoxCard({
             {topRight}
           </div>
         ) : null}
+        {bottomRight ? (
+          <div className="absolute right-1 bottom-1 z-20 sm:right-1.5 sm:bottom-1.5">
+            {bottomRight}
+          </div>
+        ) : null}
       </div>
 
-      <div className="flex min-h-[2.125rem] items-center justify-center px-1.5 py-1 text-center sm:min-h-[2.75rem] sm:px-2 sm:py-1.5">
+      <div className="flex min-h-[2.125rem] flex-1 flex-col items-center justify-center gap-0.5 px-1.5 py-1 text-center sm:min-h-[2.75rem] sm:px-2 sm:py-1.5">
         <span
           className={cn(
             'break-words text-[11px] font-medium leading-tight text-zinc-100 transition-colors sm:text-xs',
@@ -77,9 +94,10 @@ export function EntityBoxCard({
         >
           {name}
         </span>
+        {sublabel}
       </div>
 
-      <div className={cn('h-[2.5px] w-full sm:h-[3px]', style.bar)} />
+      <div className={cn('h-[2.5px] w-full shrink-0 sm:h-[3px]', style.bar)} />
     </>
   );
 
@@ -91,20 +109,40 @@ export function EntityBoxCard({
         onPointerEnter={onPrefetch}
         onFocus={onPrefetch}
       >
-        {inner}
+        {body}
       </Link>
     );
   }
 
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onPointerEnter={onPrefetch}
-      onFocus={onPrefetch}
-      className={cardClasses}
-    >
-      {inner}
-    </button>
-  );
+  if (hasSplitInteraction) {
+    return (
+      <div className={cardClasses}>
+        <button
+          type="button"
+          onClick={onClick}
+          onPointerEnter={onPrefetch}
+          onFocus={onPrefetch}
+          aria-label={name}
+          className="absolute inset-0 z-10 cursor-pointer"
+        />
+        {body}
+      </div>
+    );
+  }
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        onPointerEnter={onPrefetch}
+        onFocus={onPrefetch}
+        className={cardClasses}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return <div className={cardClasses}>{body}</div>;
 }

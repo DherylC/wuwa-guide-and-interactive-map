@@ -1,19 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   getCachedArchive,
+  getCachedCharacterBuild,
   getCachedEchoes,
   getCachedIcons,
   getCachedResonators,
   getCachedSonataSets,
   getCachedWeapons,
+  hasCachedCharacterBuilds,
   setCachedArchive,
   setCachedEchoes,
   setCachedIcons,
   setCachedResonators,
   setCachedSonataSets,
   setCachedWeapons,
+  upsertCachedCharacterBuild,
 } from '../db/cache.ts';
 import { db } from '../db/schema.ts';
+import type { CharacterBuildGuide } from '../types/builds.ts';
 import type {
   ArchiveData,
   Echo,
@@ -93,4 +97,33 @@ export function useCachedIcons(): IconCatalog | undefined {
     [],
     getCachedIcons()
   );
+}
+
+export function useCharacterBuild(resonatorId: string): {
+  guide: CharacterBuildGuide | null;
+  loading: boolean;
+} {
+  const cached = getCachedCharacterBuild(resonatorId);
+  const cacheReady = hasCachedCharacterBuilds();
+
+  const live = useLiveQuery(
+    async () => {
+      const record = await db.characterBuilds.get(resonatorId);
+      if (record) upsertCachedCharacterBuild(record);
+      return record ?? null;
+    },
+    [resonatorId],
+    cached ?? (cacheReady ? null : undefined)
+  );
+
+  if (cached) {
+    return { guide: live ?? cached, loading: false };
+  }
+  if (cacheReady) {
+    return { guide: live ?? null, loading: false };
+  }
+  return {
+    guide: live ?? null,
+    loading: live === undefined,
+  };
 }

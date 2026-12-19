@@ -6,7 +6,9 @@ import {
   Compass,
   Database,
   GearSix,
+  Lightning,
   List,
+  Sparkle,
   UsersThree,
   WarningCircle,
   X,
@@ -24,6 +26,8 @@ const NAV_ITEMS = [
   { to: '/resonators', label: 'Resonators', icon: UsersThree },
   { to: '/compendium', label: 'Compendium', icon: BookOpen },
   { to: '/archive', label: 'Archive', icon: Archive },
+  { to: '/convene', label: 'Convene', icon: Sparkle },
+  { to: '/tacet-sim', label: 'Tacet Field', icon: Lightning },
   { to: '/map', label: 'Map', icon: Compass },
   { to: '/settings', label: 'Settings', icon: GearSix },
 ];

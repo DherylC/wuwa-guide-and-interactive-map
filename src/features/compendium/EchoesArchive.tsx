@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Clock, Funnel, MagnifyingGlass } from '@phosphor-icons/react';
+import { Clock, Funnel, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import {
   EchoCostBadge,
@@ -184,8 +184,8 @@ export function EchoesArchive({
   return (
     <div className="space-y-4 sm:space-y-5">
       <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
-        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
-          <div className="w-full space-y-1.5">
+        <div className="flex items-end gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <label htmlFor="echoes-search" className={Type.label}>
               Search
             </label>
@@ -213,7 +213,7 @@ export function EchoesArchive({
             onClick={() => setMobileFiltersOpen((v) => !v)}
             aria-expanded={mobileFiltersOpen}
             className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium sm:hidden',
+              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium sm:hidden',
               mobileFiltersOpen || activeFilterCount > 0
                 ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
                 : 'border-zinc-800 bg-[#09090b] text-zinc-300'
@@ -222,6 +222,22 @@ export function EchoesArchive({
             <Funnel size={14} />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
+
+          {search !== '' || activeFilterCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setCostFilter('All');
+                setSonataFilter('All');
+                setPage(1);
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-zinc-800 bg-[#09090b] px-2.5 text-xs text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+            >
+              <X size={13} />
+              <span>Clear</span>
+            </button>
+          ) : null}
         </div>
 
         <Collapsible
@@ -229,44 +245,50 @@ export function EchoesArchive({
           alwaysOpenFromSm
           allowOverflowWhenOpen
         >
-          <div className="flex flex-wrap items-end justify-between gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
-          <div className="flex items-center gap-1.5">
-            <span className={cn(Type.label, 'mr-1')}>Cost</span>
-            <button
-              type="button"
-              onClick={() => {
-                setCostFilter('All');
-                setPage(1);
-              }}
-              className={cn(
-                'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
-                costFilter === 'All'
-                  ? 'border-zinc-400/70 bg-zinc-500/20 text-zinc-100'
-                  : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
-              )}
-            >
-              All
-            </button>
-            {([4, 3, 1] as const).map((cost) => (
-              <button
-                key={cost}
-                type="button"
-                aria-pressed={costFilter === cost}
-                onClick={() => {
-                  setCostFilter((prev) => (prev === cost ? 'All' : cost));
-                  setPage(1);
-                }}
-                className={cn(
-                  'inline-flex items-center justify-center rounded-md border p-1 transition-colors',
-                  costFilter === cost
-                    ? 'border-amber-500/60 bg-amber-500/15'
-                    : 'border-zinc-800 bg-[#09090b] hover:border-zinc-700'
-                )}
-              >
-                <EchoCostBadge cost={cost} size="md" />
-              </button>
-            ))}
-          </div>
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
+            <div className="space-y-1.5">
+              <span className={Type.label}>Cost</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCostFilter('All');
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                    costFilter === 'All'
+                      ? 'border-zinc-400/70 bg-zinc-500/20 text-zinc-100'
+                      : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
+                  )}
+                >
+                  All
+                </button>
+                {([4, 3, 1] as const).map((cost) => {
+                  const active = costFilter === cost;
+                  return (
+                    <button
+                      key={cost}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setCostFilter((prev) => (prev === cost ? 'All' : cost));
+                        setPage(1);
+                      }}
+                      className={cn(
+                        'inline-flex items-center justify-center gap-1 rounded-md border p-1 transition-colors',
+                        active
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-zinc-800 bg-[#09090b] hover:border-zinc-700'
+                      )}
+                    >
+                      <EchoCostBadge cost={cost} size="md" />
+                      {active ? <X size={11} className="mr-0.5 shrink-0 opacity-80" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
           <div className="w-full sm:w-64">
             <CustomSelect

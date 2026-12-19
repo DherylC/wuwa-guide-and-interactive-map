@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   CaretLeft,
   CaretRight,
-  DownloadSimple,
-  ShareNetwork,
 } from '@phosphor-icons/react';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import {
@@ -16,7 +14,6 @@ import {
 import { BetaHiddenNotice } from '../../components/ui/BetaHiddenNotice.tsx';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx';
 import { ShaderBackdrop } from '../../components/ui/ShaderBackdrop.tsx';
-import { db } from '../../db/schema.ts';
 import {
   useEchoesCatalog,
   useResonatorsCatalog,
@@ -26,7 +23,6 @@ import {
 import { filterBetaVisible, useBetaMode } from '../../hooks/useBetaMode.ts';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { ATTRIBUTE_META } from '../../lib/attributes.ts';
-import { decodeShareParam } from '../../lib/shareCodec.ts';
 import { Type } from '../../styles/Type.ts';
 import type {
   Rarity,
@@ -35,6 +31,10 @@ import type {
 } from '../../types/game.ts';
 import { useArchiveBundle } from '../archive/archiveHelpers.tsx';
 import { BuildsTab } from './BuildsTab.tsx';
+import {
+  type CombatRoleEntry,
+  CombatRolesModal,
+} from './CombatRolesModal.tsx';
 import { ForteSkillsTab } from './ForteSkillsTab.tsx';
 import { ResonatorLevelPanel } from './ResonatorLevelPanel.tsx';
 import { RotationsTab } from './RotationsTab.tsx';
@@ -147,18 +147,7 @@ export function ResonatorDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const shareToken = searchParams.get('share');
-  const decodedShare = decodeShareParam(shareToken);
-
-  const defaultTab: DetailTab =
-    decodedShare?.kind === 'build'
-      ? 'builds'
-      : decodedShare?.kind === 'rotation'
-        ? 'rotations'
-        : 'forte';
-  const tab = parseDetailTab(searchParams.get('tab'), defaultTab);
-
-  const [importedNotice, setImportedNotice] = useState<string | null>(null);
+  const tab = parseDetailTab(searchParams.get('tab'), 'forte');
 
   const setTab = (next: DetailTab) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -185,6 +174,33 @@ export function ResonatorDetailPage() {
   const allResonators = useMemo(
     () => filterBetaVisible(allResonatorsRaw ?? [], showBeta),
     [allResonatorsRaw, showBeta]
+  );
+  const allCombatRoles = useMemo<CombatRoleEntry[]>(() => {
+    const byName = new Map<string, CombatRoleEntry>();
+    for (const r of allResonators) {
+      for (const raw of r.profile?.tags ?? []) {
+        const entry: CombatRoleEntry =
+          typeof raw === 'string' ? { name: raw } : raw;
+        const key = entry.name.toLowerCase();
+        const prev = byName.get(key);
+        if (!prev) {
+          byName.set(key, entry);
+        } else if (
+          (!prev.description && entry.description) ||
+          (!prev.iconUrl && entry.iconUrl)
+        ) {
+          byName.set(key, {
+            name: prev.name,
+            iconUrl: prev.iconUrl || entry.iconUrl,
+            description: prev.description || entry.description,
+          });
+        }
+      }
+    }
+    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [allResonators]);
+  const [selectedCombatRole, setSelectedCombatRole] = useState<string | null>(
+    null
   );
   // memo: expensive over full catalog
   const weapons = useMemo(
@@ -268,35 +284,6 @@ export function ResonatorDetailPage() {
     seenSlideUrls.add(url);
     gallerySlides.push({ label: skin.name, url });
   }
-
-  const handleImportShared = async () => {
-    if (!decodedShare) return;
-    const now = new Date().toISOString();
-    if (decodedShare.kind === 'build') {
-      await db.userBuilds.put({
-        ...decodedShare.data,
-        id: crypto.randomUUID(),
-        resonatorId: resonator.id,
-        createdAt: now,
-        updatedAt: now,
-      });
-      setTab('builds');
-      setImportedNotice(`Imported shared build "${decodedShare.data.name}" into your local WooWa cache.`);
-    } else {
-      await db.userRotations.put({
-        ...decodedShare.data,
-        id: crypto.randomUUID(),
-        resonatorId: resonator.id,
-        createdAt: now,
-        updatedAt: now,
-      });
-      setTab('rotations');
-      setImportedNotice(`Imported shared rotation "${decodedShare.data.name}" into your local WooWa cache.`);
-    }
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete('share');
-    setSearchParams(nextParams, { replace: true });
-  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -427,9 +414,11 @@ export function ResonatorDetailPage() {
                   <span className={Type.label}>Combat Roles</span>
                   <div className="space-y-1.5">
                     {tags.map((tagObj) => (
-                      <div
+                      <button
                         key={tagObj.name}
-                        className="flex items-start gap-2.5 rounded-md border border-zinc-800 bg-[#09090b] px-3 py-2"
+                        type="button"
+                        onClick={() => setSelectedCombatRole(tagObj.name)}
+                        className="flex w-full cursor-pointer items-start gap-2.5 rounded-md border border-zinc-800 bg-[#09090b] px-3 py-2 text-left transition-colors hover:border-zinc-600"
                       >
                         {tagObj.iconUrl ? (
                           <img
@@ -452,7 +441,7 @@ export function ResonatorDetailPage() {
                             </div>
                           ) : null}
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -462,43 +451,19 @@ export function ResonatorDetailPage() {
           </div>
         </aside>
 
-        {/* Column 2: Combat Roles Strip, Level Panel, Skills + Lore, Builds, Rotations */}
+        {/* Column 2: Combat Roles Strip, Level Panel, Skills + Lore, Builds, Teams */}
         <div className="space-y-6 lg:col-span-8">
-          {decodedShare ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-500/40 bg-cyan-950/25 px-4 py-3">
-              <div className="flex items-center gap-2.5 text-sm text-cyan-100">
-                <ShareNetwork size={18} className="shrink-0 text-cyan-300" />
-                <span>
-                  Shared {decodedShare.kind}:{' '}
-                  <strong className="font-medium">{decodedShare.data.name}</strong>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleImportShared()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-cyan-400 px-3 py-1.5 text-xs font-medium text-zinc-950 hover:bg-cyan-300"
-              >
-                <DownloadSimple size={14} weight="bold" />
-                <span>Import to Local Storage</span>
-              </button>
-            </div>
-          ) : null}
-
-          {importedNotice ? (
-            <div className="rounded-md border border-emerald-500/35 bg-emerald-950/25 px-4 py-2.5 text-xs text-emerald-200">
-              {importedNotice}
-            </div>
-          ) : null}
-
           {/* Combat Roles on top of Level Calculations */}
           {tags.length > 0 ? (
             <section className="hidden space-y-2.5 rounded-lg border border-zinc-800 bg-[#111114] p-4 lg:block">
               <span className={Type.label}>Combat Roles</span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {tags.map((tagObj) => (
-                  <div
+                  <button
                     key={tagObj.name}
-                    className="flex items-start gap-2.5 rounded-md border border-zinc-800 bg-[#09090b] px-3 py-2"
+                    type="button"
+                    onClick={() => setSelectedCombatRole(tagObj.name)}
+                    className="flex cursor-pointer items-start gap-2.5 rounded-md border border-zinc-800 bg-[#09090b] px-3 py-2 text-left transition-colors hover:border-zinc-600"
                   >
                     {tagObj.iconUrl ? (
                       <img
@@ -519,7 +484,7 @@ export function ResonatorDetailPage() {
                         </div>
                       ) : null}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </section>
@@ -533,8 +498,8 @@ export function ResonatorDetailPage() {
             onChange={setTab}
             options={[
               { value: 'forte', label: 'Forte & Skills' },
-              { value: 'builds', label: 'Custom Builds' },
-              { value: 'rotations', label: 'Team Rotations' },
+              { value: 'builds', label: 'Builds' },
+              { value: 'rotations', label: 'Teams & Rotations' },
             ]}
           />
 
@@ -558,6 +523,15 @@ export function ResonatorDetailPage() {
           ) : null}
         </div>
       </div>
+
+      <CombatRolesModal
+        open={selectedCombatRole !== null}
+        resonatorName={resonator.name}
+        resonatorRoles={tags}
+        allRoles={allCombatRoles}
+        focusedRoleName={selectedCombatRole}
+        onClose={() => setSelectedCombatRole(null)}
+      />
     </div>
   );
 }

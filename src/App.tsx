@@ -69,6 +69,16 @@ const SolarisMapPage = lazy(() =>
     default: m.SolarisMapPage,
   }))
 );
+const ConvenePage = lazy(() =>
+  import('./features/convene/ConvenePage.tsx').then((m) => ({
+    default: m.ConvenePage,
+  }))
+);
+const TacetSimPage = lazy(() =>
+  import('./features/tacet/TacetSimPage.tsx').then((m) => ({
+    default: m.TacetSimPage,
+  }))
+);
 const SettingsPage = lazy(() =>
   import('./features/settings/SettingsPage.tsx').then((m) => ({
     default: m.SettingsPage,
@@ -115,6 +125,8 @@ export function App() {
                   <Route path="archive/stories/:storyId" element={<StoryReaderPage />} />
                   <Route path="archive/entries/:kind" element={<ArchiveCollectionPage />} />
                   <Route path="map" element={<SolarisMapPage />} />
+                  <Route path="convene" element={<ConvenePage />} />
+                  <Route path="tacet-sim" element={<TacetSimPage />} />
                   <Route
                     path="settings"
                     element={

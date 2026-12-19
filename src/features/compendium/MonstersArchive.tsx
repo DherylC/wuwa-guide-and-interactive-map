@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Funnel, MagnifyingGlass } from '@phosphor-icons/react';
+import { Funnel, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { AssetImage } from '../../components/ui/AssetImage.tsx';
 import { Collapsible } from '../../components/ui/Collapsible.tsx';
 import { CustomSlider } from '../../components/ui/CustomSlider.tsx';
@@ -224,8 +224,8 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
   return (
     <div className="space-y-4 sm:space-y-5">
       <div className="space-y-2 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-3 sm:p-4">
-        <div className="flex flex-wrap items-end justify-between gap-2 sm:gap-3">
-          <div className="w-full space-y-1.5">
+        <div className="flex items-end gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <label htmlFor="monsters-search" className={Type.label}>
               Search
             </label>
@@ -253,7 +253,7 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
             onClick={() => setMobileFiltersOpen((v) => !v)}
             aria-expanded={mobileFiltersOpen}
             className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium sm:hidden',
+              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium sm:hidden',
               mobileFiltersOpen || activeFilterCount > 0
                 ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
                 : 'border-zinc-800 bg-[#09090b] text-zinc-300'
@@ -262,94 +262,122 @@ export function MonstersArchive({ monsters }: MonstersArchiveProps) {
             <Funnel size={14} />
             <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
           </button>
-        </div>
 
-        <Collapsible open={mobileFiltersOpen} alwaysOpenFromSm>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {classOptions.map((cls) => {
-              if (cls === 'All') {
-                return (
-                  <button
-                    key={cls}
-                    type="button"
-                    onClick={() => {
-                      setClassFilter(cls);
-                      setPage(1);
-                    }}
-                    className={cn(
-                      'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
-                      classFilter === 'All'
-                        ? 'border-zinc-400/70 bg-zinc-500/20 text-zinc-100'
-                        : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
-                    )}
-                  >
-                    All
-                  </button>
-                );
-              }
-              const tier = TIER_STYLES[monsterClassToTier(cls)];
-              return (
-                <button
-                  key={cls}
-                  type="button"
-                  aria-pressed={classFilter === cls}
-                  onClick={() => {
-                    setClassFilter((prev) => (prev === cls ? 'All' : cls));
-                    setPage(1);
-                  }}
-                  className={cn(
-                    'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
-                    classFilter === cls
-                      ? tier.filterActive
-                      : cn('border-zinc-800 bg-[#09090b] text-zinc-300', tier.filterHover)
-                  )}
-                >
-                  {cls}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
+          {search !== '' || activeFilterCount > 0 ? (
             <button
               type="button"
               onClick={() => {
+                setSearch('');
+                setClassFilter('All');
                 setAttributeFilter('All');
                 setPage(1);
               }}
-              className={cn(
-                'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
-                attributeFilter === 'All'
-                  ? 'border-zinc-400/70 bg-zinc-500/20 text-zinc-100'
-                  : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
-              )}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-zinc-800 bg-[#09090b] px-2.5 text-xs text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
             >
-              All Attributes
+              <X size={13} />
+              <span>Clear</span>
             </button>
-            {attributeOptions.map(([name, icon]) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={attributeFilter === name}
-                onClick={() => {
-                  setAttributeFilter((prev) => (prev === name ? 'All' : name));
-                  setPage(1);
-                }}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
-                  attributeFilter === name
-                    ? attributeFilterActiveClass(name)
-                    : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
-                )}
-              >
-                {icon ? (
-                  <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
-                ) : null}
-                <span>{name}</span>
-              </button>
-            ))}
-          </div>
+          ) : null}
+        </div>
+
+        <Collapsible open={mobileFiltersOpen} alwaysOpenFromSm>
+          <div className="grid grid-cols-1 gap-3 border-t border-zinc-800/80 pt-2 sm:gap-4 sm:pt-3 lg:grid-cols-12">
+            <div className="space-y-1.5 lg:col-span-5">
+              <span className={Type.label}>Class</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {classOptions.map((cls) => {
+                  if (cls === 'All') {
+                    return (
+                      <button
+                        key={cls}
+                        type="button"
+                        onClick={() => {
+                          setClassFilter(cls);
+                          setPage(1);
+                        }}
+                        className={cn(
+                          'rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                          classFilter === 'All'
+                            ? 'border-zinc-400/70 bg-zinc-500/20 text-zinc-100'
+                            : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
+                        )}
+                      >
+                        All
+                      </button>
+                    );
+                  }
+                  const tier = TIER_STYLES[monsterClassToTier(cls)];
+                  const active = classFilter === cls;
+                  return (
+                    <button
+                      key={cls}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setClassFilter((prev) => (prev === cls ? 'All' : cls));
+                        setPage(1);
+                      }}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                        active
+                          ? tier.filterActive
+                          : cn('border-zinc-800 bg-[#09090b] text-zinc-300', tier.filterHover)
+                      )}
+                    >
+                      <span>{cls}</span>
+                      {active ? <X size={11} className="shrink-0 opacity-80" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5 lg:col-span-7">
+              <span className={Type.label}>Attribute</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttributeFilter('All');
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                    attributeFilter === 'All'
+                      ? 'border-zinc-400/70 bg-zinc-500/20 text-zinc-100'
+                      : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
+                  )}
+                >
+                  All
+                </button>
+                {attributeOptions.map(([name, icon]) => {
+                  const active = attributeFilter === name;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setAttributeFilter((prev) => (prev === name ? 'All' : name));
+                        setPage(1);
+                      }}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                        active
+                          ? attributeFilterActiveClass(name)
+                          : 'border-zinc-800 bg-[#09090b] text-zinc-300 hover:border-zinc-700'
+                      )}
+                    >
+                      {icon ? (
+                        <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
+                      ) : null}
+                      <span>{name}</span>
+                      {active ? <X size={11} className="shrink-0 opacity-80" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </Collapsible>
       </div>

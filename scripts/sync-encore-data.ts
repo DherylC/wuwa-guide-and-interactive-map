@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
 import {
   FALLBACK_ARCHIVE,
   FALLBACK_ECHOES,
@@ -12,6 +12,7 @@ import {
   FALLBACK_WEAPONS,
   SOLARIS_MAP_PINS,
 } from './fallback-seed.ts';
+import { syncTacetCatalog } from './sync-tacet-data.ts';
 import { syncWorldMaps } from './sync-world-maps.ts';
 import type {
   ArchiveAchievementCategoryBundle,
@@ -78,6 +79,24 @@ function withBeta(url: string, beta = includeBeta): string {
 function isPlaceholderName(name: string): boolean {
   const lower = name.trim().toLowerCase();
   return !lower || lower === 'stay tuned' || lower.startsWith('monsterinfo_');
+}
+
+function assertSafeId(raw: unknown, label: string): string {
+  const id = String(raw ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new Error(`Unsafe ${label} ID rejected: "${id}"`);
+  }
+  return id;
+}
+
+function safeResolveJsonPath(baseDir: string, id: unknown, label: string): string {
+  const safeId = assertSafeId(id, label);
+  const resolvedBase = resolve(baseDir);
+  const target = resolve(resolvedBase, `${safeId}.json`);
+  if (!target.startsWith(`${resolvedBase}${sep}`)) {
+    throw new Error(`Path traversal rejected for ${label}: ${target}`);
+  }
+  return target;
 }
 
 function slugify(input: string): string {
@@ -641,6 +660,7 @@ function normalizeWeapon(
   if (weaponIconUrl) icons.weaponTypes[weaponType] = weaponIconUrl;
 
   const iconUrl = toWebpUrl(detail.Icon ?? summary.Icon ?? detail.IconMiddle);
+  const splashUrl = toWebpUrl(detail.IconBig);
 
   const props = Array.isArray(detail.Properties) ? detail.Properties : [];
   const p0 = props[0] as Record<string, unknown> | undefined;
@@ -678,6 +698,7 @@ function normalizeWeapon(
     rarity,
     weaponType,
     iconUrl,
+    ...(splashUrl ? { splashUrl } : {}),
     weaponIconUrl: weaponIconUrl || undefined,
     substatIconUrl: substatIconUrl || undefined,
     description: cleanText(detail.BgDescription ?? detail.TypeDescription),
@@ -1210,7 +1231,7 @@ async function fetchArchiveTopics(
         iconUrl: catIcon,
         groups: detailGroups,
       };
-      await writeFile(resolve(archiveDir, 'achievements', `${catId}.json`), JSON.stringify(catBundle));
+      await writeFile(safeResolveJsonPath(resolve(archiveDir, 'achievements'), catId, 'achievement-category'), JSON.stringify(catBundle));
     }
   }
 
@@ -1311,7 +1332,8 @@ async function fetchArchiveTopics(
     console.log(`[sync-encore] Syncing ${archive.endgame.toaSeasons.length} ToA season bundles...`);
     await mapConcurrent(archive.endgame.toaSeasons, 10, async (s) => {
       try {
-        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/toa/${s.id}`, 1);
+        const safeSeasonId = assertSafeId(s.id, 'toa-season');
+        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/toa/${encodeURIComponent(safeSeasonId)}`, 1);
         const seasonMap = (raw[s.id] ?? raw) as Record<string, unknown>;
         const areas: ArchiveToaSeasonBundle['areas'] = [];
 
@@ -1396,7 +1418,7 @@ async function fetchArchiveTopics(
 
         areas.sort((a, b) => a.areaNum - b.areaNum);
         const bundle: ArchiveToaSeasonBundle = { id: s.id, name: s.name, areas };
-        await writeFile(resolve(archiveDir, 'toa', `${s.id}.json`), JSON.stringify(bundle));
+        await writeFile(safeResolveJsonPath(resolve(archiveDir, 'toa'), s.id, 'toa-season'), JSON.stringify(bundle));
       } catch {
         // Ignore single season failure
       }
@@ -1500,7 +1522,8 @@ async function fetchArchiveTopics(
     console.log(`[sync-encore] Syncing ${archive.endgame.fotgCycles.length} FoTG cycle bundles...`);
     await mapConcurrent(archive.endgame.fotgCycles, 12, async (f) => {
       try {
-        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/fotg/${f.id}`, 1);
+        const safeFotgId = assertSafeId(f.id, 'fotg-cycle');
+        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/fotg/${encodeURIComponent(safeFotgId)}`, 1);
         const recMap = (raw.RecommendedRole ?? {}) as Record<string, Record<string, unknown>>;
         const featuredRoles: ArchiveFotgCycleBundle['featuredRoles'] = Object.entries(recMap).map(
           ([roleId, r]) => ({
@@ -1525,7 +1548,7 @@ async function fetchArchiveTopics(
           bgUrl: toWebpUrl(raw.ViewBackground) || undefined,
           featuredRoles,
         };
-        await writeFile(resolve(archiveDir, 'fotg', `${f.id}.json`), JSON.stringify(bundle));
+        await writeFile(safeResolveJsonPath(resolve(archiveDir, 'fotg'), f.id, 'fotg-cycle'), JSON.stringify(bundle));
       } catch {
         // Ignore single cycle miss
       }
@@ -1664,7 +1687,8 @@ async function fetchArchiveTopics(
     console.log(`[sync-encore] Syncing ${uniqueAreaIds.size} Exploration Area reports...`);
     await mapConcurrent(Array.from(uniqueAreaIds.entries()), 12, async ([areaId, fallbackTitle]) => {
       try {
-        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/arearp/${areaId}`, 1);
+        const safeAreaId = assertSafeId(areaId, 'exploration-area');
+        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/arearp/${encodeURIComponent(safeAreaId)}`, 1);
         const rawReports = Array.isArray(raw.Reports) ? raw.Reports : [];
         const bundle: ArchiveAreaBundle = {
           id: areaId,
@@ -1685,7 +1709,7 @@ async function fetchArchiveTopics(
             };
           }),
         };
-        await writeFile(resolve(archiveDir, 'areas', `${areaId}.json`), JSON.stringify(bundle));
+        await writeFile(safeResolveJsonPath(resolve(archiveDir, 'areas'), areaId, 'exploration-area'), JSON.stringify(bundle));
       } catch {
         // Ignore single area miss
       }
@@ -1698,7 +1722,8 @@ async function fetchArchiveTopics(
     console.log(`[sync-encore] Syncing ${uniqueStories.length} Story Quest transcripts...`);
     await mapConcurrent(uniqueStories, 18, async (sid) => {
       try {
-        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/story/${sid}`, 1);
+        const safeStoryId = assertSafeId(sid, 'story');
+        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/story/${encodeURIComponent(safeStoryId)}`, 1);
         const rawChapters = Array.isArray(raw.Chapters) ? raw.Chapters : [];
         const bundle: ArchiveStoryBundle = {
           id: sid,
@@ -1731,7 +1756,7 @@ async function fetchArchiveTopics(
             };
           }),
         };
-        await writeFile(resolve(archiveDir, 'stories', `${sid}.json`), JSON.stringify(bundle));
+        await writeFile(safeResolveJsonPath(resolve(archiveDir, 'stories'), sid, 'story'), JSON.stringify(bundle));
       } catch {
         // Ignore single story miss
       }
@@ -1756,7 +1781,8 @@ async function fetchArchiveTopics(
     console.log(`[sync-encore] Syncing ${archive.phoneChats.length} Communicator threads...`);
     await mapConcurrent(archive.phoneChats, 16, async (chat) => {
       try {
-        const rawArr = await fetchJson<Record<string, unknown>[]>(`${API_BASE}/en/phone/${chat.id}`, 1);
+        const safeChatId = assertSafeId(chat.id, 'phone-chat');
+        const rawArr = await fetchJson<Record<string, unknown>[]>(`${API_BASE}/en/phone/${encodeURIComponent(safeChatId)}`, 1);
         const first = Array.isArray(rawArr) ? rawArr[0] : null;
         const rawDialogues = first && Array.isArray(first.Dialogues) ? first.Dialogues : [];
         const bundle: ArchivePhoneChatBundle = {
@@ -1779,7 +1805,7 @@ async function fetchArchiveTopics(
             };
           }),
         };
-        await writeFile(resolve(archiveDir, 'phone', `${chat.id}.json`), JSON.stringify(bundle));
+        await writeFile(safeResolveJsonPath(resolve(archiveDir, 'phone'), chat.id, 'phone-chat'), JSON.stringify(bundle));
       } catch {
         // Ignore single phone thread miss
       }
@@ -2061,9 +2087,9 @@ async function runSync() {
       console.log(`[sync-encore] Fetching ${roleList.length} Resonator details...`);
       const fetchedChars = await mapConcurrent(roleList, 8, async (summary) => {
         try {
-          const charId = String(summary.Id);
+          const charId = assertSafeId(summary.Id, 'character');
           const detail = await fetchJson<Record<string, unknown>>(
-            `${API_BASE}/en/character/${charId}`
+            `${API_BASE}/en/character/${encodeURIComponent(charId)}`
           );
           const resonator = normalizeCharacter(summary, detail, itemLookup, icons);
           if (isPlaceholderName(resonator.name)) return null;
@@ -2071,7 +2097,7 @@ async function runSync() {
             resonator.isBeta = true;
           }
           const dossier = extractCharacterDossier(resonator.id, detail);
-          await writeFile(resolve(charDir, `${resonator.id}.json`), JSON.stringify(dossier));
+          await writeFile(safeResolveJsonPath(charDir, resonator.id, 'character'), JSON.stringify(dossier));
           return resonator;
         } catch (err) {
           console.warn(`[sync-encore] Skipped character ${String(summary.Id)}:`, err);
@@ -2263,12 +2289,35 @@ async function runSync() {
   const worldMaps: WorldMapConfig[] = await syncWorldMaps(OUT_DIR);
   const mapPins = SOLARIS_MAP_PINS;
 
+  // 7. Tacet Fields, Nightmare Nests & TD Nests synced from Fandom Wiki + Encore data
+  const tacetCatalog = await syncTacetCatalog({ sonataSets, echoes });
+
   const archiveEntries =
     archive.namecards.length +
     archive.titles.length +
     archive.terms.length +
     archive.infoEntries.length +
     archive.achievements.length;
+
+  let conveneBanners: unknown[] = [];
+  try {
+    const parsed: unknown = JSON.parse(
+      await readFile(resolve(OUT_DIR, 'convene-banners.json'), 'utf8')
+    );
+    if (Array.isArray(parsed)) conveneBanners = parsed;
+  } catch {
+    conveneBanners = [];
+  }
+
+  let characterBuilds: unknown[] = [];
+  try {
+    const parsedBuilds: unknown = JSON.parse(
+      await readFile(resolve(OUT_DIR, 'character-builds.json'), 'utf8')
+    );
+    if (Array.isArray(parsedBuilds)) characterBuilds = parsedBuilds;
+  } catch {
+    characterBuilds = [];
+  }
 
   const contentHash = createHash('sha256')
     .update(
@@ -2282,13 +2331,16 @@ async function runSync() {
         worldMaps,
         archive,
         icons,
+        conveneBanners,
+        characterBuilds,
+        tacetCatalog,
       })
     )
     .digest('hex')
     .slice(0, 16);
 
   const manifest: DataManifest = {
-    schemaVersion: 7,
+    schemaVersion: 9,
     gameVersion,
     syncedAt: new Date().toISOString(),
     source,
@@ -2303,6 +2355,11 @@ async function runSync() {
       worldMaps: worldMaps.length,
       mapPins: mapPins.length,
       archiveEntries,
+      conveneBanners: conveneBanners.length,
+      characterBuilds: characterBuilds.length,
+      tacetFields: tacetCatalog.fields.length,
+      nightmareNests: tacetCatalog.nightmareNests.length,
+      tdNests: tacetCatalog.tdNests.length,
     },
   };
 
@@ -2317,6 +2374,7 @@ async function runSync() {
     writeFile(resolve(OUT_DIR, 'map-pins.json'), JSON.stringify(mapPins, null, 2)),
     writeFile(resolve(OUT_DIR, 'archive.json'), JSON.stringify(archive, null, 2)),
     writeFile(resolve(OUT_DIR, 'icons.json'), JSON.stringify(icons, null, 2)),
+    writeFile(resolve(OUT_DIR, 'tacet-fields.json'), JSON.stringify(tacetCatalog, null, 2)),
     writeFile(resolve(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2)),
   ]);
 

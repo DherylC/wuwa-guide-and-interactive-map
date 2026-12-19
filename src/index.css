@@ -107,6 +107,15 @@
   color: #f59e0b !important;
 }
 
+.wuwa-real-marker {
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+.wuwa-real-marker-collected {
+  opacity: 0.32;
+}
+
 @keyframes woowa-modal-in {
   from {
     opacity: 0;
@@ -122,8 +131,78 @@
   animation: woowa-modal-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes woowa-signal-core-4 {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes woowa-signal-core-5 {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.85;
+  }
+  30% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  55% {
+    transform: scale(1.04);
+    opacity: 0.95;
+  }
+  80% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 0.96;
+  }
+}
+
+@keyframes woowa-signal-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.woowa-signal-pulse-4 {
+  animation: woowa-signal-core-4 620ms ease-in-out infinite;
+}
+
+.woowa-signal-pulse-5 {
+  animation: woowa-signal-core-5 920ms ease-in-out infinite;
+}
+
+.woowa-signal-ring-4 {
+  animation: woowa-signal-ring 850ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.woowa-signal-ring-5 {
+  animation: woowa-signal-ring 950ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.woowa-signal-ring-5-delayed {
+  animation: woowa-signal-ring 950ms cubic-bezier(0.16, 1, 0.3, 1) 420ms infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .woowa-modal-enter {
+  .woowa-modal-enter,
+  .woowa-signal-pulse-4,
+  .woowa-signal-pulse-5,
+  .woowa-signal-ring-4,
+  .woowa-signal-ring-5,
+  .woowa-signal-ring-5-delayed {
     animation: none;
   }
 }

@@ -23,12 +23,20 @@ export function resolveStatIcon(
   }
 
   if (lower.includes('crit') && lower.includes('rate')) return catalog.stats['Crit. Rate'];
-  if (lower.includes('crit') && lower.includes('dmg')) return catalog.stats['Crit. DMG'];
+  if (lower.includes('crit') && (lower.includes('dmg') || lower.includes('damage'))) {
+    return catalog.stats['Crit. DMG'];
+  }
   if (lower.includes('energy')) return catalog.stats['Energy Regen'];
   if (lower.includes('heal')) return catalog.stats['Healing Bonus'];
+  if (lower.includes('basic')) return catalog.stats['Basic Attack DMG Bonus'] ?? catalog.stats['ATK'];
+  if (lower.includes('heavy')) return catalog.stats['Heavy Attack DMG Bonus'] ?? catalog.stats['ATK'];
+  if (lower.includes('skill')) return catalog.stats['Resonance Skill DMG Bonus'] ?? catalog.stats['ATK'];
+  if (lower.includes('liberation')) return catalog.stats['Resonance Liberation DMG Bonus'] ?? catalog.stats['ATK'];
   if (lower.includes('hp')) return catalog.stats['HP'];
   if (lower.includes('def')) return catalog.stats['DEF'];
-  if (lower.includes('atk') || lower.includes('dmg')) return catalog.stats['ATK'];
+  if (lower.includes('atk') || lower.includes('dmg') || lower.includes('damage')) {
+    return catalog.stats['ATK'];
+  }
 
   return undefined;
 }

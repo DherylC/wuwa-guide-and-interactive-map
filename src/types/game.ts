@@ -208,6 +208,7 @@ export interface Weapon {
   rarity: Rarity;
   weaponType: WeaponType;
   iconUrl: string;
+  splashUrl?: string;
   isBeta?: boolean;
   weaponIconUrl?: string;
   substatIconUrl?: string;
@@ -632,7 +633,7 @@ export interface WorldMapBundle {
 }
 
 export interface DataManifest {
-  schemaVersion: 7;
+  schemaVersion: 9;
   gameVersion: string;
   syncedAt: string;
   source: 'encore' | 'hybrid' | 'fallback';
@@ -647,5 +648,10 @@ export interface DataManifest {
     worldMaps: number;
     mapPins: number;
     archiveEntries: number;
+    conveneBanners?: number;
+    characterBuilds?: number;
+    tacetFields?: number;
+    nightmareNests?: number;
+    tdNests?: number;
   };
 }

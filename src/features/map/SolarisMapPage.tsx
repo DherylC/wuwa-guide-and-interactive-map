@@ -15,6 +15,12 @@ import {
   dismissModalLayer,
   pushModalLayer,
 } from '../../lib/modalStack.ts';
+import {
+  sanitizeHexColor,
+  sanitizeImageUrl,
+  sanitizeLocalDataPath,
+  sanitizeTileUrlTemplate,
+} from '../../lib/sanitizeUrl.ts';
 import { Type } from '../../styles/Type.ts';
 import type {
   WorldMapBundle,
@@ -31,13 +37,15 @@ import { MapSidebar, type MapToolMode } from './MapSidebar.tsx';
 
 const MOBILE_SETTINGS_LAYER_ID = 'mobile-map-settings';
 
-function createRealMarkerIcon(iconUrl: string, collected: boolean): L.DivIcon {
-  const opacity = collected ? 0.32 : 1;
-  return L.divIcon({
-    className: 'wuwa-real-marker',
+function createRealMarkerIcon(iconUrl: string, collected: boolean): L.Icon {
+  const safeIcon = sanitizeImageUrl(iconUrl) || TRANSPARENT_1PX_PNG;
+  return L.icon({
+    iconUrl: safeIcon,
     iconSize: [30, 30],
     iconAnchor: [15, 15],
-    html: `<img src="${iconUrl}" alt="" width="30" height="30" draggable="false" style="pointer-events:none;width:30px;height:30px;object-fit:contain;opacity:${opacity};filter:drop-shadow(0 2px 4px rgba(0,0,0,0.85));" />`,
+    className: collected
+      ? 'wuwa-real-marker wuwa-real-marker-collected'
+      : 'wuwa-real-marker',
   });
 }
 
@@ -123,7 +131,10 @@ export function SolarisMapPage() {
       return;
     }
 
-    fetch(activeMap.dataPath)
+    const safeDataPath = sanitizeLocalDataPath(activeMap.dataPath);
+    if (!safeDataPath) return;
+
+    fetch(safeDataPath)
       .then((res) => (res.ok ? (res.json() as Promise<WorldMapBundle>) : null))
       .then((bundle) => {
         if (cancelled || !bundle) return;
@@ -227,7 +238,9 @@ export function SolarisMapPage() {
       [0, 256],
     ];
 
-    const layer = L.tileLayer(activeMap.tileUrl, {
+    const safeTileUrl =
+      sanitizeTileUrlTemplate(activeMap.tileUrl) || TRANSPARENT_1PX_PNG;
+    const layer = L.tileLayer(safeTileUrl, {
       minZoom: activeMap.minZoom,
       maxZoom: activeMap.maxZoom,
       tileSize: 256,
@@ -267,7 +280,32 @@ export function SolarisMapPage() {
 
       const header = document.createElement('div');
       header.style.cssText = 'display:flex;align-items:center;gap:8px;';
-      header.innerHTML = `<img src="${pin.iconUrl}" width="26" height="26" draggable="false" style="pointer-events:none;width:26px;height:26px;object-fit:contain;" /><div><div style="font-weight:600;color:#f4f4f5;">${pin.title}</div><div style="color:#a1a1aa;margin-top:2px;">${pin.categoryGroup}${pin.cost ? ` · Cost ${pin.cost}` : ''}</div></div>`;
+
+      const safePinIcon = sanitizeImageUrl(pin.iconUrl);
+      if (safePinIcon) {
+        const img = document.createElement('img');
+        img.src = safePinIcon;
+        img.alt = '';
+        img.width = 26;
+        img.height = 26;
+        img.draggable = false;
+        img.referrerPolicy = 'no-referrer';
+        img.style.cssText =
+          'pointer-events:none;width:26px;height:26px;object-fit:contain;';
+        header.appendChild(img);
+      }
+
+      const textBox = document.createElement('div');
+      const titleEl = document.createElement('div');
+      titleEl.style.cssText = 'font-weight:600;color:#f4f4f5;';
+      titleEl.textContent = pin.title;
+      const metaEl = document.createElement('div');
+      metaEl.style.cssText = 'color:#a1a1aa;margin-top:2px;';
+      metaEl.textContent = `${pin.categoryGroup}${pin.cost ? ` · Cost ${pin.cost}` : ''}`;
+      textBox.appendChild(titleEl);
+      textBox.appendChild(metaEl);
+      header.appendChild(textBox);
+
       wrapper.appendChild(header);
 
       const btn = document.createElement('button');
@@ -297,7 +335,7 @@ export function SolarisMapPage() {
       L.polyline(
         route.points.map((p) => [-p.y, p.x] as [number, number]),
         {
-          color: route.color || '#34d399',
+          color: sanitizeHexColor(route.color, '#34d399'),
           weight: 3,
           opacity: 0.9,
         }

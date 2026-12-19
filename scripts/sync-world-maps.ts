@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import vm from 'node:vm';
+import { resolve, sep } from 'node:path';
 import type {
   WorldMapBundle,
   WorldMapCategory,
@@ -276,19 +275,42 @@ function rawToLeafletLatLng(
   return [Math.round(lat * 1000) / 1000, Math.round(lng * 1000) / 1000];
 }
 
+function sanitizeRemoteUrl(raw: unknown, allowedHosts?: readonly string[]): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    if (allowedHosts && !allowedHosts.includes(parsed.hostname)) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
 function resolveMarkerIconUrl(unlockPic: unknown, isMain: boolean): string {
   const pic = typeof unlockPic === 'string' ? unlockPic.trim() : '';
   if (!pic) return 'https://wuthering.gg/images/mapicons/SP_IconMap_CS_02_UI.png';
-  if (pic.startsWith('http://') || pic.startsWith('https://')) return pic;
+  if (pic.startsWith('http://') || pic.startsWith('https://')) {
+    return (
+      sanitizeRemoteUrl(pic, ['wuthering.gg']) ||
+      'https://wuthering.gg/images/mapicons/SP_IconMap_CS_02_UI.png'
+    );
+  }
+  const cleanRel = pic.replace(/^\/+/, '');
+  if (cleanRel.includes('..') || cleanRel.includes('\\')) {
+    return 'https://wuthering.gg/images/mapicons/SP_IconMap_CS_02_UI.png';
+  }
   if (
     isMain ||
-    pic.includes('SP_IconMonster') ||
-    pic.includes('SP_IconRedMonster') ||
-    pic.includes('SP_IconMap')
+    cleanRel.includes('SP_IconMonster') ||
+    cleanRel.includes('SP_IconRedMonster') ||
+    cleanRel.includes('SP_IconMap')
   ) {
-    return `https://wuthering.gg/images/mapicons/${pic}`;
+    return `https://wuthering.gg/images/mapicons/${cleanRel}`;
   }
-  return `https://wuthering.gg/images/items/${pic}`;
+  return `https://wuthering.gg/images/items/${cleanRel}`;
 }
 
 function inferCategoryGroup(
@@ -388,19 +410,283 @@ function inferCategoryGroup(
   return 'General';
 }
 
-function evalNuxtDataModule(jsSource: string): {
+const MAX_NUXT_CHUNK_BYTES = 5 * 1024 * 1024;
+const MAX_PARSE_DEPTH = 64;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Pure non-executing parser for Nuxt/Vite JSON data chunks (replaces vm.runInNewContext).
+ */
+function parseNuxtDataModule(jsSource: string): {
   main?: Record<string, unknown>[];
   more?: Record<string, unknown>[];
 } | null {
-  const exportMatch = jsSource.match(/export\{([a-zA-Z0-9_]+) as default[^}]*\};?\s*$/);
+  if (jsSource.length > MAX_NUXT_CHUNK_BYTES) {
+    throw new Error('Nuxt chunk exceeded maximum safe byte limit.');
+  }
+  const exportMatch = jsSource.match(/export\s*\{\s*([a-zA-Z0-9_$]+)\s+as\s+default(?:\s*,\s*[^}]*)?\}\s*;?\s*$/);
   if (!exportMatch) return null;
-  const body = jsSource.slice(0, exportMatch.index);
-  const result = vm.runInNewContext(
-    `(function(){${body}; return ${exportMatch[1]};})()`,
-    Object.create(null),
-    { timeout: 3000 }
-  ) as { main?: Record<string, unknown>[]; more?: Record<string, unknown>[] } | undefined;
-  return result ?? null;
+
+  const exportName = exportMatch[1];
+  const src = jsSource.slice(0, exportMatch.index);
+  let pos = 0;
+  const len = src.length;
+  const env = new Map<string, unknown>();
+
+  const skipWs = () => {
+    while (pos < len) {
+      const ch = src.charCodeAt(pos);
+      if (ch === 32 || ch === 9 || ch === 10 || ch === 13) {
+        pos++;
+        continue;
+      }
+      if (ch === 47 && pos + 1 < len) {
+        const next = src.charCodeAt(pos + 1);
+        if (next === 47) {
+          pos += 2;
+          while (pos < len && src.charCodeAt(pos) !== 10) pos++;
+          continue;
+        }
+        if (next === 42) {
+          pos += 2;
+          while (pos + 1 < len && !(src.charCodeAt(pos) === 42 && src.charCodeAt(pos + 1) === 47)) {
+            pos++;
+          }
+          pos = Math.min(len, pos + 2);
+          continue;
+        }
+      }
+      break;
+    }
+  };
+
+  const readIdent = (): string => {
+    const start = pos;
+    while (pos < len && /[A-Za-z0-9_$]/.test(src[pos])) pos++;
+    return src.slice(start, pos);
+  };
+
+  const readString = (quote: string): string => {
+    pos++; // consume opening quote
+    let out = '';
+    while (pos < len) {
+      const ch = src[pos];
+      if (ch === quote) {
+        pos++;
+        return out;
+      }
+      if (ch === '\\') {
+        pos++;
+        if (pos >= len) break;
+        const esc = src[pos++];
+        if (esc === 'n') out += '\n';
+        else if (esc === 'r') out += '\r';
+        else if (esc === 't') out += '\t';
+        else if (esc === 'b') out += '\b';
+        else if (esc === 'f') out += '\f';
+        else if (esc === 'u' && pos + 4 <= len) {
+          const hex = src.slice(pos, pos + 4);
+          if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+            out += String.fromCharCode(Number.parseInt(hex, 16));
+            pos += 4;
+          }
+        } else if (esc === 'x' && pos + 2 <= len) {
+          const hex = src.slice(pos, pos + 2);
+          if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+            out += String.fromCharCode(Number.parseInt(hex, 16));
+            pos += 2;
+          }
+        } else {
+          out += esc;
+        }
+      } else {
+        out += ch;
+        pos++;
+      }
+    }
+    throw new Error('Unterminated string in Nuxt data chunk.');
+  };
+
+  const readNumber = (): number => {
+    const start = pos;
+    if (src[pos] === '-' || src[pos] === '+') pos++;
+    while (pos < len && /[0-9.eE+-]/.test(src[pos])) pos++;
+    const num = Number(src.slice(start, pos));
+    if (!Number.isFinite(num)) throw new Error('Invalid number literal.');
+    return num;
+  };
+
+  const parseValue = (depth: number): unknown => {
+    if (depth > MAX_PARSE_DEPTH) {
+      throw new Error('Max nesting depth exceeded in Nuxt data chunk.');
+    }
+    skipWs();
+    if (pos >= len) throw new Error('Unexpected end of Nuxt data chunk.');
+
+    const ch = src[pos];
+    if (ch === '{') {
+      pos++;
+      const obj: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+      skipWs();
+      while (pos < len && src[pos] !== '}') {
+        let key: string;
+        if (src[pos] === '"' || src[pos] === "'" || src[pos] === '`') {
+          key = readString(src[pos]);
+        } else if (/[0-9.]/.test(src[pos])) {
+          key = String(readNumber());
+        } else {
+          key = readIdent();
+        }
+        if (!key && src[pos] !== ':') {
+          throw new Error('Expected object key in Nuxt data chunk.');
+        }
+        skipWs();
+        if (src[pos] !== ':') throw new Error('Expected ":" after key.');
+        pos++;
+        const val = parseValue(depth + 1);
+        if (!FORBIDDEN_KEYS.has(key)) {
+          obj[key] = val;
+        }
+        skipWs();
+        if (src[pos] === ',') {
+          pos++;
+          skipWs();
+        } else {
+          break;
+        }
+      }
+      if (src[pos] !== '}') throw new Error('Expected "}" closing object.');
+      pos++;
+      return obj;
+    }
+
+    if (ch === '[') {
+      pos++;
+      const arr: unknown[] = [];
+      skipWs();
+      while (pos < len && src[pos] !== ']') {
+        if (src[pos] === ',') {
+          arr.push(undefined);
+          pos++;
+          skipWs();
+          continue;
+        }
+        arr.push(parseValue(depth + 1));
+        skipWs();
+        if (src[pos] === ',') {
+          pos++;
+          skipWs();
+        } else {
+          break;
+        }
+      }
+      if (src[pos] !== ']') throw new Error('Expected "]" closing array.');
+      pos++;
+      return arr;
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      return readString(ch);
+    }
+
+    if (ch === '!') {
+      pos++;
+      return !parseValue(depth + 1);
+    }
+
+    if (ch === '-' || ch === '+' || ch === '.' || (ch >= '0' && ch <= '9')) {
+      return readNumber();
+    }
+
+    if (ch === '(') {
+      pos++;
+      const inner = parseValue(depth + 1);
+      skipWs();
+      if (src[pos] === ')') pos++;
+      return inner;
+    }
+
+    const ident = readIdent();
+    if (ident === 'true') return true;
+    if (ident === 'false') return false;
+    if (ident === 'null') return null;
+    if (ident === 'undefined') return undefined;
+    if (ident === 'void') {
+      parseValue(depth + 1);
+      return undefined;
+    }
+    if (ident === 'JSON') {
+      skipWs();
+      if (src[pos] !== '.') {
+        throw new Error('Expected "." after JSON in Nuxt data chunk.');
+      }
+      pos++;
+      skipWs();
+      const method = readIdent();
+      if (method !== 'parse') {
+        throw new Error(`Unsupported JSON.${method} call in Nuxt data chunk.`);
+      }
+      skipWs();
+      if (src[pos] !== '(') {
+        throw new Error('Expected "(" after JSON.parse in Nuxt data chunk.');
+      }
+      pos++;
+      const jsonArg = parseValue(depth + 1);
+      skipWs();
+      if (src[pos] !== ')') {
+        throw new Error('Expected ")" closing JSON.parse in Nuxt data chunk.');
+      }
+      pos++;
+      if (typeof jsonArg !== 'string') {
+        throw new Error(
+          'Expected string argument to JSON.parse in Nuxt data chunk.'
+        );
+      }
+      return JSON.parse(jsonArg, (key, value: unknown) =>
+        FORBIDDEN_KEYS.has(key) ? undefined : value
+      );
+    }
+    if (ident && env.has(ident)) return env.get(ident);
+    throw new Error(`Unsupported token "${ident || ch}" in Nuxt data chunk.`);
+  };
+
+  while (pos < len) {
+    skipWs();
+    if (pos >= len) break;
+    if (src[pos] === ';') {
+      pos++;
+      continue;
+    }
+    const kw = readIdent();
+    if (kw === 'const' || kw === 'let' || kw === 'var') {
+      while (pos < len) {
+        skipWs();
+        const varName = readIdent();
+        if (!varName) break;
+        skipWs();
+        if (src[pos] === '=') {
+          pos++;
+          const val = parseValue(0);
+          env.set(varName, val);
+        }
+        skipWs();
+        if (src[pos] === ',') {
+          pos++;
+          continue;
+        }
+        if (src[pos] === ';') pos++;
+        break;
+      }
+    } else {
+      throw new Error(`Unsupported top-level statement "${kw}" in Nuxt chunk.`);
+    }
+  }
+
+  const exported = env.get(exportName);
+  if (typeof exported !== 'object' || exported === null || Array.isArray(exported)) {
+    return null;
+  }
+  return exported as { main?: Record<string, unknown>[]; more?: Record<string, unknown>[] };
 }
 
 export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
@@ -419,7 +705,7 @@ export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
       const js = await (await fetch(`https://wuthering.gg${scriptPath}`)).text();
       if (js.includes('../data/en/map-')) {
         const matches = js.matchAll(
-          /"\.\.\/data\/en\/(map-[a-z0-9-]+)\.json":\(\)=>t\(\(\)=>import\("\.\/([^"]+)"\)/g
+          /"\.\.\/data\/en\/(map-[a-z0-9-]+)\.json":\(\)=>t\(\(\)=>import\("\.\/([A-Za-z0-9._-]+\.js)"\)/g
         );
         for (const m of matches) {
           dataChunkMap.set(m[1], m[2]);
@@ -449,9 +735,16 @@ export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
           if (js.includes('tileUrl:')) {
             const tilePath = js.match(/tileUrl:"([^"]+)"/)?.[1];
             if (tilePath) {
-              tileUrl = tilePath.startsWith('http')
+              const candidateTile = tilePath.startsWith('http')
                 ? tilePath
-                : `https://wuthering.gg${tilePath}`;
+                : `https://wuthering.gg${tilePath.startsWith('/') ? '' : '/'}${tilePath}`;
+              const safeTile = sanitizeRemoteUrl(
+                candidateTile.replace(/\{[zxy]\}/gi, '0'),
+                ['wuthering.gg']
+              );
+              if (safeTile) {
+                tileUrl = candidateTile;
+              }
             }
             const cMatch = js.match(/center:\[([-\d.]+),([-\d.]+)\]/);
             if (cMatch) center = [Number(cMatch[1]), Number(cMatch[2])];
@@ -474,8 +767,8 @@ export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
       const chunkFile = dataChunkMap.get(spec.dataKey);
       if (chunkFile) {
         try {
-          const chunkJs = await (await fetch(`https://wuthering.gg/_nuxt/${chunkFile}`)).text();
-          const parsed = evalNuxtDataModule(chunkJs);
+          const chunkJs = await (await fetch(`https://wuthering.gg/_nuxt/${encodeURIComponent(chunkFile)}`)).text();
+          const parsed = parseNuxtDataModule(chunkJs);
 
           const pushEntry = (
             rawEntry: Record<string, unknown>,
@@ -557,8 +850,13 @@ export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
         markers,
       };
 
-      const dataPath = `/data/v1/maps/${spec.id}.json`;
-      await writeFile(resolve(mapsDir, `${spec.id}.json`), JSON.stringify(bundle));
+      const safeMapId = spec.id.replace(/[^a-z0-9-]/g, '');
+      const dataPath = `/data/v1/maps/${safeMapId}.json`;
+      const outPath = resolve(mapsDir, `${safeMapId}.json`);
+      if (!outPath.startsWith(resolve(mapsDir) + sep)) {
+        throw new Error(`Unsafe map output path: ${outPath}`);
+      }
+      await writeFile(outPath, JSON.stringify(bundle));
 
       configs.push({
         id: spec.id,

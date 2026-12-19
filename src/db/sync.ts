@@ -12,8 +12,12 @@ import type {
   Weapon,
   WorldMapConfig,
 } from '../types/game.ts';
+import type { ConveneBannerRecord } from '../types/convene.ts';
+import type { CharacterBuildGuide } from '../types/builds.ts';
+import type { TacetCatalogData } from '../types/tacet.ts';
 import {
   setCachedArchive,
+  setCachedCharacterBuilds,
   setCachedEchoes,
   setCachedIcons,
   setCachedResonators,
@@ -36,6 +40,18 @@ async function fetchBundle<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function fetchOptionalBundle<T>(path: string, fallback: T): Promise<T> {
+  try {
+    const res = await fetch(path, { cache: 'no-cache' });
+    if (!res.ok) {
+      return fallback;
+    }
+    return (await res.json()) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function syncGameDataIfNeeded(options?: {
   force?: boolean;
 }): Promise<DataManifest> {
@@ -43,6 +59,9 @@ export async function syncGameDataIfNeeded(options?: {
   const existingMeta = await db.syncMeta.get('current');
   const resonatorCount = await db.resonators.count();
   const worldMapCount = await db.worldMaps.count();
+  const bannerCount = await db.conveneBanners.count();
+  const buildsCount = await db.characterBuilds.count();
+  const tacetCatalogCount = await db.tacetCatalog.count();
 
   const needsHydration =
     options?.force === true ||
@@ -50,7 +69,10 @@ export async function syncGameDataIfNeeded(options?: {
     worldMapCount === 0 ||
     existingMeta.manifest.schemaVersion !== manifest.schemaVersion ||
     existingMeta.manifest.contentHash !== manifest.contentHash ||
-    resonatorCount === 0;
+    resonatorCount === 0 ||
+    bannerCount === 0 ||
+    ((manifest.counts.characterBuilds ?? 0) > 0 && buildsCount === 0) ||
+    ((manifest.counts.tacetFields ?? 0) > 0 && tacetCatalogCount === 0);
 
   if (!needsHydration && existingMeta) {
     void preloadCatalogCaches();
@@ -68,6 +90,9 @@ export async function syncGameDataIfNeeded(options?: {
     mapPins,
     archive,
     icons,
+    conveneBanners,
+    characterBuilds,
+    tacetCatalog,
   ] = await Promise.all([
     fetchBundle<Resonator[]>('/data/v1/resonators.json'),
     fetchBundle<Weapon[]>('/data/v1/weapons.json'),
@@ -79,6 +104,9 @@ export async function syncGameDataIfNeeded(options?: {
     fetchBundle<MapPin[]>('/data/v1/map-pins.json'),
     fetchBundle<ArchiveData>('/data/v1/archive.json'),
     fetchBundle<IconCatalog>('/data/v1/icons.json'),
+    fetchOptionalBundle<ConveneBannerRecord[]>('/data/v1/convene-banners.json', []),
+    fetchOptionalBundle<CharacterBuildGuide[]>('/data/v1/character-builds.json', []),
+    fetchOptionalBundle<TacetCatalogData | null>('/data/v1/tacet-fields.json', null),
   ]);
 
   // Atomically replace ONLY game data tables; user tables remain untouched.
@@ -96,6 +124,9 @@ export async function syncGameDataIfNeeded(options?: {
       db.archive,
       db.icons,
       db.syncMeta,
+      db.conveneBanners,
+      db.characterBuilds,
+      db.tacetCatalog,
     ],
     async () => {
       await Promise.all([
@@ -109,6 +140,9 @@ export async function syncGameDataIfNeeded(options?: {
         db.mapMarkers.clear(),
         db.archive.clear(),
         db.icons.clear(),
+        db.conveneBanners.clear(),
+        db.characterBuilds.clear(),
+        db.tacetCatalog.clear(),
       ]);
 
       await Promise.all([
@@ -123,6 +157,11 @@ export async function syncGameDataIfNeeded(options?: {
         db.archive.put({ ...archive, key: 'current' }),
         db.icons.put({ ...icons, key: 'current' }),
         db.syncMeta.put({ key: 'current', manifest }),
+        db.conveneBanners.bulkPut(conveneBanners),
+        db.characterBuilds.bulkPut(characterBuilds),
+        tacetCatalog
+          ? db.tacetCatalog.put({ ...tacetCatalog, key: 'current' })
+          : Promise.resolve(),
       ]);
     }
   );
@@ -133,19 +172,29 @@ export async function syncGameDataIfNeeded(options?: {
   setCachedSonataSets(sonataSets);
   setCachedArchive({ ...archive, key: 'current' });
   setCachedIcons({ ...icons, key: 'current' });
+  setCachedCharacterBuilds(characterBuilds);
 
   return manifest;
 }
 
 async function preloadCatalogCaches(): Promise<void> {
   try {
-    const [resonators, weapons, echoes, sonataSets, archive, icons] = await Promise.all([
+    const [
+      resonators,
+      weapons,
+      echoes,
+      sonataSets,
+      archive,
+      icons,
+      characterBuilds,
+    ] = await Promise.all([
       db.resonators.toArray(),
       db.weapons.toArray(),
       db.echoes.toArray(),
       db.sonataSets.toArray(),
       db.archive.get('current'),
       db.icons.get('current'),
+      db.characterBuilds.toArray(),
     ]);
     setCachedResonators(resonators);
     setCachedWeapons(weapons);
@@ -153,6 +202,7 @@ async function preloadCatalogCaches(): Promise<void> {
     setCachedSonataSets(sonataSets);
     if (archive) setCachedArchive(archive);
     if (icons) setCachedIcons(icons);
+    if (characterBuilds.length > 0) setCachedCharacterBuilds(characterBuilds);
   } catch {
     // Background cache priming is best-effort; live queries still populate UI.
   }

@@ -3,11 +3,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
   ArrowSquareOut,
+  BookOpen,
   Compass,
   Database,
   GithubLogo,
   MapTrifold,
   ShieldCheck,
+  Sparkle,
   UsersThree,
 } from '@phosphor-icons/react';
 import { ShaderBackdrop } from '../../components/ui/ShaderBackdrop.tsx';
@@ -45,6 +47,22 @@ const CREDITS: DataCredit[] = [
     details:
       'Powers multi-region Solaris-3 tile pyramids (Huanglong, Black Shores, Rinascita, Lahai-Roi, Mengzhou & sub-zones), calibrated map pin coordinates, and official map marker icons.',
     icon: MapTrifold,
+  },
+  {
+    name: 'Prydwen.gg (prydwen.gg)',
+    url: 'https://www.prydwen.gg/wuthering-waves/',
+    role: 'Resonator Builds, Teams & Rotations',
+    details:
+      'Supplies character weapon damage comparisons, Echo set pairings, main/substat priorities, endgame stat targets, team compositions, and rotation guides.',
+    icon: BookOpen,
+  },
+  {
+    name: 'Wuthering Waves Wiki (Fandom)',
+    url: 'https://wutheringwaves.fandom.com/wiki/Convene',
+    role: 'Convene Banner History & Artwork',
+    details:
+      'Supplies historical Convene banner schedules from version 1.0 onward, rate-up histories, and official Convene banner visuals.',
+    icon: Sparkle,
   },
   {
     name: 'Kuro Games — Wuthering Waves',
@@ -171,7 +189,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {CREDITS.map((credit) => {
             const Icon = credit.icon;
             return (

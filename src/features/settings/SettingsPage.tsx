@@ -25,7 +25,7 @@ interface SettingsPageProps {
 export function SettingsPage({ syncState, onResync }: SettingsPageProps) {
   useDocumentMeta(
     'Settings & Backup — WooWa',
-    'Inspect synced Encore game data cache and export or restore your local IndexedDB builds, rotations, and Solaris-3 map pins.'
+    'Inspect synced Encore game data cache and export or restore your local IndexedDB Convene history and Solaris-3 map pins.'
   );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -72,22 +72,28 @@ export function SettingsPage({ syncState, onResync }: SettingsPageProps) {
   }, [showBeta]);
 
   const userCounts = useLiveQuery(async () => {
-    const [builds, rotations, collected, customPins, routes] = await Promise.all([
-      db.userBuilds.count(),
-      db.userRotations.count(),
-      db.collectedPins.count(),
-      db.customPins.count(),
-      db.customRoutes.count(),
-    ]);
-    return { builds, rotations, collected, customPins, routes };
+    const [collected, customPins, routes, convenePulls, keptEchoes] =
+      await Promise.all([
+        db.collectedPins.count(),
+        db.customPins.count(),
+        db.customRoutes.count(),
+        db.conveneHistory.count(),
+        db.tacetKeptEchoes.count(),
+      ]);
+    return { collected, customPins, routes, convenePulls, keptEchoes };
   }, []);
 
   const handleExport = async () => {
     try {
       const payload = await exportUserBackup();
+      const convenePulls = payload.conveneHistory?.length ?? 0;
+      const keptEchoes = payload.tacetKeptEchoes?.length ?? 0;
+      const conveneSuffix =
+        convenePulls > 0 ? `, ${convenePulls} convene pulls` : '';
+      const echoSuffix = keptEchoes > 0 ? `, ${keptEchoes} kept echoes` : '';
       setFeedback({
         kind: 'ok',
-        message: `Exported ${payload.userBuilds.length} builds, ${payload.userRotations.length} rotations, and ${payload.collectedPins.length} collected pins.`,
+        message: `Exported ${payload.collectedPins.length} collected pins, ${payload.customRoutes.length} routes${conveneSuffix}${echoSuffix}.`,
       });
     } catch (err) {
       setFeedback({
@@ -104,9 +110,15 @@ export function SettingsPage({ syncState, onResync }: SettingsPageProps) {
     try {
       const text = await file.text();
       const res = await importUserBackup(text, importMode);
+      const conveneSuffix =
+        res.convenePulls > 0 ? `, ${res.convenePulls} convene pulls` : '';
+      const echoSuffix =
+        res.tacetKeptEchoes > 0 ? `, ${res.tacetKeptEchoes} kept echoes` : '';
+      const customPinSuffix =
+        res.customPins > 0 ? `, ${res.customPins} custom pins` : '';
       setFeedback({
         kind: 'ok',
-        message: `Imported (${importMode}): ${res.builds} builds, ${res.rotations} rotations, ${res.collectedPins} collected pins, ${res.customPins} custom pins, ${res.customRoutes} routes.`,
+        message: `Imported (${importMode}): ${res.collectedPins} collected pins${customPinSuffix}, ${res.customRoutes} routes${conveneSuffix}${echoSuffix}.`,
       });
     } catch (err) {
       setFeedback({
@@ -257,16 +269,16 @@ export function SettingsPage({ syncState, onResync }: SettingsPageProps) {
           )}
         >
           <div className="p-4">
-            <dt className={Type.label}>Saved Builds</dt>
-            <dd className={cn(Type.monoStat, 'mt-1')}>{userCounts?.builds ?? 0}</dd>
-          </div>
-          <div className="p-4">
-            <dt className={Type.label}>Rotations</dt>
-            <dd className={cn(Type.monoStat, 'mt-1')}>{userCounts?.rotations ?? 0}</dd>
-          </div>
-          <div className="p-4">
             <dt className={Type.label}>Collected Pins</dt>
             <dd className={cn(Type.monoStat, 'mt-1')}>{userCounts?.collected ?? 0}</dd>
+          </div>
+          <div className="p-4">
+            <dt className={Type.label}>Convene Pulls</dt>
+            <dd className={cn(Type.monoStat, 'mt-1')}>{userCounts?.convenePulls ?? 0}</dd>
+          </div>
+          <div className="p-4">
+            <dt className={Type.label}>Kept Echoes</dt>
+            <dd className={cn(Type.monoStat, 'mt-1')}>{userCounts?.keptEchoes ?? 0}</dd>
           </div>
           {(userCounts?.customPins ?? 0) > 0 ? (
             <div className="p-4">

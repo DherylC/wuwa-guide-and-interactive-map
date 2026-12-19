@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { cn } from '../../lib/cn.ts';
+import { sanitizeImageUrl } from '../../lib/sanitizeUrl.ts';
 
 interface AssetImageProps {
   src?: string;
@@ -21,8 +22,9 @@ export function AssetImage({
   className,
   fit,
 }: AssetImageProps) {
+  const safeSrc = sanitizeImageUrl(src);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const failed = !src || failedSrc === src;
+  const failed = !safeSrc || failedSrc === safeSrc;
 
   if (failed) {
     const initials = fallbackText
@@ -47,15 +49,16 @@ export function AssetImage({
 
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
       width={width}
       height={height}
       loading="lazy"
       decoding="async"
+      referrerPolicy="no-referrer"
       draggable={false}
       onContextMenu={(e) => e.preventDefault()}
-      onError={() => setFailedSrc(src ?? null)}
+      onError={() => setFailedSrc(safeSrc || null)}
       style={fit ? { objectFit: fit } : undefined}
       className={cn('object-cover', className)}
     />

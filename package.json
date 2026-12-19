@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "sync:data": "node scripts/sync-encore-data.ts"
+    "sync:data": "node scripts/sync-encore-data.ts",
+    "sync:convene": "node scripts/sync-convene-data.ts",
+    "sync:builds": "node scripts/sync-character-builds.ts"
   },
   "dependencies": {
     "@paper-design/shaders-react": "^0.0.84",

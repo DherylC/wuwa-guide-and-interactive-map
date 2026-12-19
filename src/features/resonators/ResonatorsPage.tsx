@@ -80,8 +80,8 @@ export function ResonatorsPage() {
       </div>
 
       <div className="space-y-2.5 rounded-lg border border-zinc-800 bg-[#111114] p-3 sm:space-y-4 sm:p-4">
-        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
-          <div className="w-full space-y-1.5">
+        <div className="flex items-end gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <label htmlFor="resonators-search" className={Type.label}>
               Search
             </label>
@@ -106,7 +106,7 @@ export function ResonatorsPage() {
             onClick={() => setMobileFiltersOpen((v) => !v)}
             aria-expanded={mobileFiltersOpen}
             className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium sm:hidden',
+              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium sm:hidden',
               mobileFiltersOpen || activeFilterCount > 0
                 ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
                 : 'border-zinc-800 bg-[#09090b] text-zinc-300'
@@ -125,10 +125,10 @@ export function ResonatorsPage() {
                 setWeaponFilter('All');
                 setRarityFilter('All');
               }}
-              className="inline-flex h-9 items-center gap-1 rounded-md border border-zinc-800 px-2.5 text-xs text-zinc-400 hover:text-zinc-200"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-zinc-800 bg-[#09090b] px-2.5 text-xs text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
             >
               <X size={13} />
-              <span>Reset</span>
+              <span>Clear</span>
             </button>
           ) : null}
         </div>
@@ -171,6 +171,7 @@ export function ResonatorsPage() {
                       <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain" />
                     ) : null}
                     <span>{attr}</span>
+                    {active ? <X size={11} className="shrink-0 opacity-80" /> : null}
                   </button>
                 );
               })}
@@ -212,6 +213,7 @@ export function ResonatorsPage() {
                       <img src={icon} alt="" width={14} height={14} draggable={false} onContextMenu={(e) => e.preventDefault()} className="pointer-events-none h-3.5 w-3.5 object-contain brightness-125" />
                     ) : null}
                     <span>{wpn}</span>
+                    {active ? <X size={11} className="shrink-0 opacity-80" /> : null}
                   </button>
                 );
               })}
@@ -242,13 +244,14 @@ export function ResonatorsPage() {
                     aria-pressed={rarityFilter === r}
                     onClick={() => setRarityFilter((prev) => (prev === r ? 'All' : r))}
                     className={cn(
-                      'inline-flex items-center rounded-md border px-2 py-1.5 transition-colors',
+                      'inline-flex items-center gap-1 rounded-md border px-2 py-1.5 transition-colors',
                       rarityFilter === r
                         ? tier.filterActive
                         : cn('border-zinc-800 bg-[#09090b]', tier.filterHover)
                     )}
                   >
                     <RarityBadge rarity={r} size={11} />
+                    {rarityFilter === r ? <X size={11} className="shrink-0 opacity-80" /> : null}
                   </button>
                 );
               })}
