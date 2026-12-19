@@ -248,6 +248,7 @@ export function TacetEchoInspectorModal({
           <AssetImage
             src={echo.echoIconUrl}
             alt={echo.echoName}
+            fallbackText={echo.echoName}
             className="h-14 w-14 shrink-0 rounded-md border border-zinc-800 bg-zinc-950 p-1 object-contain"
           />
 

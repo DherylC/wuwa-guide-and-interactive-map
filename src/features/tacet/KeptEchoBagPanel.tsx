@@ -255,6 +255,7 @@ export function KeptEchoBagPanel({
                         <AssetImage
                           src={sonata.iconUrl}
                           alt={sonata.name}
+                          fallbackText={sonata.name}
                           className="h-5 w-5 object-contain"
                         />
                       </button>

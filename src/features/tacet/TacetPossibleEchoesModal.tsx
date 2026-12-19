@@ -147,6 +147,7 @@ export function TacetPossibleEchoesModal({
                                 key={id}
                                 src={sonata.iconUrl}
                                 alt={sonata.name}
+                                fallbackText={sonata.name}
                                 className="h-4 w-4 object-contain sm:h-4.5 sm:w-4.5"
                               />
                             );

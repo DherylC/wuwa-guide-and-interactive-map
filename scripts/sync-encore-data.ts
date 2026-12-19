@@ -2290,7 +2290,11 @@ async function runSync() {
   const mapPins = SOLARIS_MAP_PINS;
 
   // 7. Tacet Fields, Nightmare Nests & TD Nests synced from Fandom Wiki + Encore data
-  const tacetCatalog = await syncTacetCatalog({ sonataSets, echoes });
+  const tacetCatalog = await syncTacetCatalog({
+    sonataSets,
+    echoes,
+    outDir: OUT_DIR,
+  });
 
   const archiveEntries =
     archive.namecards.length +

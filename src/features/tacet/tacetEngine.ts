@@ -367,6 +367,7 @@ export function executeNestRun(params: {
 }): { drops: RolledEchoRecord[]; waveplatesCost: 0 } {
   const rng = params.rng ?? Math.random;
   const drops: RolledEchoRecord[] = [];
+  const sonataSet = new Set(params.sonataIds);
 
   const eligibleEchoes = resolveSourceEchoPool({
     sourceKind: params.sourceKind,
@@ -375,13 +376,12 @@ export function executeNestRun(params: {
     echoSlugs: params.echoSlugs,
   });
 
-  const activeSonataIds = params.sonataIds.filter((id) =>
-    eligibleEchoes.some((echo) => echo.sonataIds.includes(id))
-  );
-
-  if (activeSonataIds.length === 0) {
+  if (eligibleEchoes.length === 0) {
     return { drops, waveplatesCost: 0 };
   }
+
+  const cost1Pool = eligibleEchoes.filter((echo) => echo.cost === 1);
+  const cost3Pool = eligibleEchoes.filter((echo) => echo.cost === 3);
 
   for (let claimIdx = 0; claimIdx < params.claims; claimIdx += 1) {
     const dropCount =
@@ -389,14 +389,6 @@ export function executeNestRun(params: {
       Math.floor(rng() * (NEST_ECHOES_MAX - NEST_ECHOES_MIN + 1));
 
     for (let i = 0; i < dropCount; i += 1) {
-      const sonataId = pickUniform(activeSonataIds, rng);
-      const cost1Pool = eligibleEchoes.filter(
-        (echo) => echo.cost === 1 && echo.sonataIds.includes(sonataId)
-      );
-      const cost3Pool = eligibleEchoes.filter(
-        (echo) => echo.cost === 3 && echo.sonataIds.includes(sonataId)
-      );
-
       let chosenPool: Echo[];
       if (cost1Pool.length > 0 && cost3Pool.length > 0) {
         chosenPool =
@@ -410,6 +402,10 @@ export function executeNestRun(params: {
       if (chosenPool.length === 0) continue;
 
       const echo = pickUniform(chosenPool, rng);
+      const validSonatas = echo.sonataIds.filter((id) => sonataSet.has(id));
+      if (validSonatas.length === 0) continue;
+      const sonataId = pickUniform(validSonatas, rng);
+
       drops.push(
         rollEchoInstance({
           echo,

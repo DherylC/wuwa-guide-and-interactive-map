@@ -53,6 +53,7 @@ export function BossEchoSection({
               <AssetImage
                 src={selectedBoss.iconUrl}
                 alt={selectedBoss.name}
+                fallbackText={selectedBoss.name}
                 className="h-14 w-14 shrink-0 rounded-md border border-amber-400/40 bg-zinc-900 object-cover"
               />
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -155,6 +156,7 @@ export function BossEchoSection({
                         key={sonataId}
                         src={sonata.iconUrl}
                         alt={sonata.name}
+                        fallbackText={sonata.name}
                         className="h-4 w-4 object-contain sm:h-5 sm:w-5"
                       />
                     );

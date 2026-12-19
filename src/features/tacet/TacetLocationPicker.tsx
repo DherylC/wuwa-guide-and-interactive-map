@@ -41,6 +41,7 @@ function SonataIconCluster({
             key={id}
             src={sonata.iconUrl}
             alt={sonata.name}
+            fallbackText={sonata.name}
             className="h-5 w-5 shrink-0 object-contain"
           />
         ) : (

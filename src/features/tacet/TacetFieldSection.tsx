@@ -13,10 +13,7 @@ import type {
   TacetNestDef,
   TacetStateRecord,
 } from '../../types/tacet.ts';
-import {
-  getSonataEchoPoolCounts,
-  resolveSourceEchoPool,
-} from './tacetCatalog.ts';
+import { resolveSourceEchoPool } from './tacetCatalog.ts';
 import {
   NEST_ECHOES_MAX,
   NEST_ECHOES_MIN,
@@ -349,11 +346,13 @@ export function TacetFieldSection({
                 <div className="divide-y divide-zinc-800">
                   {activeSelection.sonataIds.map((sonataId) => {
                     const sonata = sonataMap.get(sonataId);
-                    const counts = getSonataEchoPoolCounts(
-                      sonataId,
-                      echoes,
-                      category === 'tacet-field'
-                    );
+                    let cost1Count = 0;
+                    let cost3Count = 0;
+                    for (const echo of activePoolEchoes) {
+                      if (!echo.sonataIds.includes(sonataId)) continue;
+                      if (echo.cost === 1) cost1Count += 1;
+                      else if (echo.cost === 3) cost3Count += 1;
+                    }
                     const setCount = activeSelection.sonataIds.length;
                     const dropShare =
                       setCount === 1
@@ -378,7 +377,7 @@ export function TacetFieldSection({
                             </span>
                           </div>
                           <span className="text-xs text-zinc-400 tabular-nums">
-                            {counts.cost3} Cost 3 · {counts.cost1} Cost 1
+                            {cost3Count} Cost 3 · {cost1Count} Cost 1
                           </span>
                         </div>
                         {sonata ? (
