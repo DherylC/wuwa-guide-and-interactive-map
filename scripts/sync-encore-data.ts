@@ -81,6 +81,41 @@ function isPlaceholderName(name: string): boolean {
   return !lower || lower === 'stay tuned' || lower.startsWith('monsterinfo_');
 }
 
+interface MergedSummary {
+  summary: Record<string, unknown>;
+  isBeta: boolean;
+  useBeta: boolean;
+}
+
+function mergeReleaseAndBetaLists(
+  relList: readonly Record<string, unknown>[],
+  betaList: readonly Record<string, unknown>[],
+  getName: (entry: Record<string, unknown>) => string
+): MergedSummary[] {
+  const merged = new Map<string, MergedSummary>();
+
+  for (const entry of relList) {
+    const id = String(entry.Id ?? '');
+    if (!id) continue;
+    merged.set(id, { summary: entry, isBeta: false, useBeta: false });
+  }
+
+  for (const entry of betaList) {
+    const id = String(entry.Id ?? '');
+    if (!id) continue;
+    const existing = merged.get(id);
+    if (!existing) {
+      merged.set(id, { summary: entry, isBeta: true, useBeta: true });
+      continue;
+    }
+    if (isPlaceholderName(getName(existing.summary)) && !isPlaceholderName(getName(entry))) {
+      merged.set(id, { summary: entry, isBeta: false, useBeta: true });
+    }
+  }
+
+  return Array.from(merged.values());
+}
+
 function assertSafeId(raw: unknown, label: string): string {
   const id = String(raw ?? '').trim();
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
@@ -218,7 +253,7 @@ function mapSkillCategory(skillType: unknown): ForteSkillCategory | null {
   if (s.includes('liberation')) return 'Resonance Liberation';
   if (s.includes('intro')) return 'Intro Skill';
   if (s.includes('outro')) return 'Outro Skill';
-  if (s.includes('tune break')) return 'Tune Break';
+  if (s.includes('tune break') || s.includes('tune concord')) return 'Tune Break';
   return null;
 }
 
@@ -2020,19 +2055,26 @@ async function runSync() {
     // 0. Items FIRST + enrich descriptions for material/upgrade/consumable/echo items
     const itemLookup = new Map<string, GameItem>();
     if (routes.has('item')) {
-      const [itemResp, relItemResp] = await Promise.all([
-        fetchJson<{ itemList?: Record<string, unknown>[] }>(`${API_BASE}/en/item`),
+      const [relItemResp, betaItemResp] = await Promise.all([
+        fetchJson<{ itemList?: Record<string, unknown>[] }>(`${API_BASE}/en/item`, 2, false),
         includeBeta
-          ? fetchJson<{ itemList?: Record<string, unknown>[] }>(`${API_BASE}/en/item`, 1, false).catch(
+          ? fetchJson<{ itemList?: Record<string, unknown>[] }>(`${API_BASE}/en/item`, 1, true).catch(
               () => ({ itemList: [] })
             )
           : Promise.resolve(null),
       ]);
-      const relItemIds = relItemResp
-        ? new Set((relItemResp.itemList ?? []).map((i) => String(i.Id ?? '')))
-        : null;
-      const baseItems = normalizeItems(itemResp.itemList ?? []).map((item) =>
-        relItemIds && !relItemIds.has(item.id) ? { ...item, isBeta: true } : item
+      const mergedItems = mergeReleaseAndBetaLists(
+        relItemResp.itemList ?? [],
+        betaItemResp?.itemList ?? [],
+        (i) => String(i.Name ?? '')
+      );
+      const itemSourceById = new Map<string, MergedSummary>();
+      for (const m of mergedItems) {
+        const id = String(m.summary.Id ?? '');
+        if (id) itemSourceById.set(id, m);
+      }
+      const baseItems = normalizeItems(mergedItems.map((m) => m.summary)).map((item) =>
+        itemSourceById.get(item.id)?.isBeta ? { ...item, isBeta: true } : item
       );
       console.log(`[sync-encore] Indexed ${baseItems.length} Items; enriching details...`);
 
@@ -2040,7 +2082,8 @@ async function runSync() {
         try {
           const detail = await fetchJson<Record<string, unknown>>(
             `${API_BASE}/en/item/${item.id}`,
-            1
+            1,
+            itemSourceById.get(item.id)?.useBeta ?? false
           );
           const accessRaw = Array.isArray(detail.AccessDescriptions)
             ? detail.AccessDescriptions
@@ -2072,28 +2115,34 @@ async function runSync() {
     if (routes.has('character')) {
       const charDir = resolve(OUT_DIR, 'characters');
       await mkdir(charDir, { recursive: true });
-      const [charListResp, relCharListResp] = await Promise.all([
-        fetchJson<{ roleList?: Record<string, unknown>[] }>(`${API_BASE}/en/character`),
+      const [relCharListResp, betaCharListResp] = await Promise.all([
+        fetchJson<{ roleList?: Record<string, unknown>[] }>(`${API_BASE}/en/character`, 2, false),
         includeBeta
-          ? fetchJson<{ roleList?: Record<string, unknown>[] }>(`${API_BASE}/en/character`, 1, false).catch(
-              () => ({ roleList: [] })
-            )
+          ? fetchJson<{ roleList?: Record<string, unknown>[] }>(
+              `${API_BASE}/en/character`,
+              1,
+              true
+            ).catch(() => ({ roleList: [] }))
           : Promise.resolve(null),
       ]);
-      const relCharIds = relCharListResp
-        ? new Set((relCharListResp.roleList ?? []).map((c) => String(c.Id ?? '')))
-        : null;
-      const roleList = charListResp.roleList ?? [];
-      console.log(`[sync-encore] Fetching ${roleList.length} Resonator details...`);
-      const fetchedChars = await mapConcurrent(roleList, 8, async (summary) => {
+      const mergedChars = mergeReleaseAndBetaLists(
+        relCharListResp.roleList ?? [],
+        betaCharListResp?.roleList ?? [],
+        (c) => String(c.Name ?? '')
+      );
+      console.log(`[sync-encore] Fetching ${mergedChars.length} Resonator details...`);
+      const fetchedChars = await mapConcurrent(mergedChars, 8, async (entry) => {
+        const { summary, isBeta, useBeta } = entry;
         try {
           const charId = assertSafeId(summary.Id, 'character');
           const detail = await fetchJson<Record<string, unknown>>(
-            `${API_BASE}/en/character/${encodeURIComponent(charId)}`
+            `${API_BASE}/en/character/${encodeURIComponent(charId)}`,
+            2,
+            useBeta
           );
           const resonator = normalizeCharacter(summary, detail, itemLookup, icons);
           if (isPlaceholderName(resonator.name)) return null;
-          if (relCharIds && !relCharIds.has(resonator.id)) {
+          if (isBeta) {
             resonator.isBeta = true;
           }
           const dossier = extractCharacterDossier(resonator.id, detail);
@@ -2118,27 +2167,33 @@ async function runSync() {
 
     // 2. Weapons
     if (routes.has('weapon')) {
-      const [weapListResp, relWeapListResp] = await Promise.all([
-        fetchJson<{ weapons?: Record<string, unknown>[] }>(`${API_BASE}/en/weapon`),
+      const [relWeapListResp, betaWeapListResp] = await Promise.all([
+        fetchJson<{ weapons?: Record<string, unknown>[] }>(`${API_BASE}/en/weapon`, 2, false),
         includeBeta
-          ? fetchJson<{ weapons?: Record<string, unknown>[] }>(`${API_BASE}/en/weapon`, 1, false).catch(
-              () => ({ weapons: [] })
-            )
+          ? fetchJson<{ weapons?: Record<string, unknown>[] }>(
+              `${API_BASE}/en/weapon`,
+              1,
+              true
+            ).catch(() => ({ weapons: [] }))
           : Promise.resolve(null),
       ]);
-      const relWeaponIds = relWeapListResp
-        ? new Set((relWeapListResp.weapons ?? []).map((w) => String(w.Id ?? '')))
-        : null;
-      const weaponList = weapListResp.weapons ?? [];
-      console.log(`[sync-encore] Fetching ${weaponList.length} Weapon details...`);
-      const fetchedWeapons = await mapConcurrent(weaponList, 10, async (summary) => {
+      const mergedWeapons = mergeReleaseAndBetaLists(
+        relWeapListResp.weapons ?? [],
+        betaWeapListResp?.weapons ?? [],
+        (w) => String(w.Name ?? '')
+      );
+      console.log(`[sync-encore] Fetching ${mergedWeapons.length} Weapon details...`);
+      const fetchedWeapons = await mapConcurrent(mergedWeapons, 10, async (entry) => {
+        const { summary, isBeta, useBeta } = entry;
         try {
           const detail = await fetchJson<Record<string, unknown>>(
-            `${API_BASE}/en/weapon/${String(summary.Id)}`
+            `${API_BASE}/en/weapon/${String(summary.Id)}`,
+            2,
+            useBeta
           );
           const weapon = normalizeWeapon(summary, detail, itemLookup, icons);
           if (isPlaceholderName(weapon.name)) return null;
-          if (relWeaponIds && !relWeaponIds.has(weapon.id)) {
+          if (isBeta) {
             weapon.isBeta = true;
           }
           return weapon;
@@ -2153,23 +2208,31 @@ async function runSync() {
 
     // 3. Echoes & Sonata Sets
     if (routes.has('echo')) {
-      const [echoListResp, relEchoListResp] = await Promise.all([
-        fetchJson<{ Echo?: Record<string, unknown>[] }>(`${API_BASE}/en/echo`),
+      const [relEchoListResp, betaEchoListResp] = await Promise.all([
+        fetchJson<{ Echo?: Record<string, unknown>[] }>(`${API_BASE}/en/echo`, 2, false),
         includeBeta
-          ? fetchJson<{ Echo?: Record<string, unknown>[] }>(`${API_BASE}/en/echo`, 1, false).catch(
+          ? fetchJson<{ Echo?: Record<string, unknown>[] }>(`${API_BASE}/en/echo`, 1, true).catch(
               () => ({ Echo: [] })
             )
           : Promise.resolve(null),
       ]);
-      const relEchoIds = relEchoListResp
-        ? new Set((relEchoListResp.Echo ?? []).map((e) => String(e.Id ?? '')))
-        : null;
-      const rawEchoes = (echoListResp.Echo ?? []).filter((e) => isValidEchoEntry(e, null));
-      console.log(`[sync-encore] Fetching details for ${rawEchoes.length} valid Echoes...`);
-      const echoEntries = await mapConcurrent(rawEchoes, 14, async (summary) => {
+      const mergedEchoes = mergeReleaseAndBetaLists(
+        relEchoListResp.Echo ?? [],
+        betaEchoListResp?.Echo ?? [],
+        (e) => String(e.Name ?? '')
+      );
+      const betaOnlyEchoIds = new Set(
+        mergedEchoes.filter((m) => m.isBeta).map((m) => String(m.summary.Id ?? ''))
+      );
+      const validMergedEchoes = mergedEchoes.filter((m) => isValidEchoEntry(m.summary, null));
+      console.log(`[sync-encore] Fetching details for ${validMergedEchoes.length} valid Echoes...`);
+      const echoEntries = await mapConcurrent(validMergedEchoes, 14, async (entry) => {
+        const { summary, useBeta } = entry;
         try {
           const detail = await fetchJson<Record<string, unknown>>(
-            `${API_BASE}/en/echo/${String(summary.Id)}`
+            `${API_BASE}/en/echo/${String(summary.Id)}`,
+            2,
+            useBeta
           );
           return { summary, detail };
         } catch {
@@ -2179,7 +2242,7 @@ async function runSync() {
       const normalized = normalizeEchoesAndSonatas(echoEntries);
       if (normalized.echoes.length > 0) {
         echoes = normalized.echoes.map((e) =>
-          relEchoIds && !relEchoIds.has(e.id) ? { ...e, isBeta: true } : e
+          betaOnlyEchoIds.has(e.id) ? { ...e, isBeta: true } : e
         );
       }
       if (normalized.sonataSets.length > 0) {
@@ -2199,33 +2262,38 @@ async function runSync() {
 
     // 4. Monsters (detail descriptions, resistances & Lv.1-120 stats)
     if (routes.has('monster')) {
-      const [monsterResp, relMonsterResp] = await Promise.all([
-        fetchJson<{ monsterList?: Record<string, unknown>[] }>(`${API_BASE}/en/monster`),
+      const [relMonsterResp, betaMonsterResp] = await Promise.all([
+        fetchJson<{ monsterList?: Record<string, unknown>[] }>(`${API_BASE}/en/monster`, 2, false),
         includeBeta
-          ? fetchJson<{ monsterList?: Record<string, unknown>[] }>(`${API_BASE}/en/monster`, 1, false).catch(
-              () => ({ monsterList: [] })
-            )
+          ? fetchJson<{ monsterList?: Record<string, unknown>[] }>(
+              `${API_BASE}/en/monster`,
+              1,
+              true
+            ).catch(() => ({ monsterList: [] }))
           : Promise.resolve(null),
       ]);
-      const relMonsterIds = relMonsterResp
-        ? new Set((relMonsterResp.monsterList ?? []).map((m) => String(m.Id ?? '')))
-        : null;
-      const monsterList = monsterResp.monsterList ?? [];
-      console.log(`[sync-encore] Fetching details for ${monsterList.length} Monsters...`);
-      const fetchedMonsters = await mapConcurrent(monsterList, 16, async (summary) => {
+      const mergedMonsters = mergeReleaseAndBetaLists(
+        relMonsterResp.monsterList ?? [],
+        betaMonsterResp?.monsterList ?? [],
+        (m) => String(m.Name ?? '')
+      );
+      console.log(`[sync-encore] Fetching details for ${mergedMonsters.length} Monsters...`);
+      const fetchedMonsters = await mapConcurrent(mergedMonsters, 16, async (entry) => {
+        const { summary, isBeta, useBeta } = entry;
         try {
           const detail = await fetchJson<Record<string, unknown>>(
             `${API_BASE}/en/monster/${String(summary.Id)}`,
-            1
+            1,
+            useBeta
           );
-          return normalizeMonsterDetail(summary, detail);
+          const monster = normalizeMonsterDetail(summary, detail);
+          return monster && isBeta ? { ...monster, isBeta: true } : monster;
         } catch {
-          return normalizeMonsterDetail(summary, null);
+          const monster = normalizeMonsterDetail(summary, null);
+          return monster && isBeta ? { ...monster, isBeta: true } : monster;
         }
       });
-      const rawMonsters = fetchedMonsters
-        .filter((m): m is Monster => m !== null)
-        .map((m) => (relMonsterIds && !relMonsterIds.has(m.id) ? { ...m, isBeta: true } : m));
+      const rawMonsters = fetchedMonsters.filter((m): m is Monster => m !== null);
 
       // Build base monster lookup so Phantom / zero-stat variants inherit stats & resistances from their base form
       const normalizeMonsterKey = (rawName: string) =>
@@ -2272,7 +2340,24 @@ async function runSync() {
       icons.stats[`${attr} DMG`] = url;
     }
 
-    if (archive.endgame.toaSeasons.length > 0) {
+    let detectedVer: string | null = null;
+    if (routes.has('new')) {
+      try {
+        const newResp = await fetchJson<unknown>(`${API_BASE}/en/new`, 1, false);
+        const firstEntry = Array.isArray(newResp) ? newResp[0] : newResp;
+        if (firstEntry && typeof firstEntry === 'object' && 'GameVer' in firstEntry) {
+          const rawVer = firstEntry.GameVer;
+          if (typeof rawVer === 'string' && rawVer.trim().length > 0) {
+            detectedVer = rawVer.trim();
+          }
+        }
+      } catch {
+        // Keep fallback gameVersion detection below if /en/new is unavailable.
+      }
+    }
+    if (detectedVer) {
+      gameVersion = `v${detectedVer}`;
+    } else if (archive.endgame.toaSeasons.length > 0) {
       gameVersion = includeBeta
         ? 'Encore Beta'
         : `Live (ToA S${archive.endgame.toaSeasons.length})`;

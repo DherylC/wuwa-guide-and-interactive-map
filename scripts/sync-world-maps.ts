@@ -715,6 +715,13 @@ export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
     }
 
     console.log(`[sync-maps] Discovered ${dataChunkMap.size} map marker bundles.`);
+    const knownKeys = new Set(MAP_SPECS.map((s) => s.dataKey));
+    const unmappedKeys = [...dataChunkMap.keys()].filter((k) => !knownKeys.has(k));
+    if (unmappedKeys.length > 0) {
+      console.warn(
+        `[sync-maps] Unmapped wuthering.gg map bundle(s) detected: ${unmappedKeys.join(', ')}`
+      );
+    }
 
     for (const spec of MAP_SPECS) {
       let tileUrl = spec.defaultTileUrl;

@@ -538,6 +538,64 @@ async function readExistingFallback(outDir: string): Promise<TacetCatalogData | 
   }
 }
 
+function appendUncoveredReleaseFields(
+  fields: TacetFieldDef[],
+  sonataSets: readonly SonataSet[],
+  echoes: readonly Echo[]
+): TacetFieldDef[] {
+  const coveredSonataIds = new Set(fields.flatMap((f) => f.sonataIds));
+  const seenFieldIds = new Set(fields.map((f) => f.id));
+
+  const uncoveredSets = sonataSets
+    .filter((set) => {
+      if (set.isBeta || set.threePieceEffect || coveredSonataIds.has(set.id)) {
+        return false;
+      }
+      return echoes.some(
+        (echo) =>
+          !isPhantomEcho(echo) &&
+          !isNightmareEcho(echo) &&
+          (echo.cost === 1 || echo.cost === 3) &&
+          echo.sonataIds.includes(set.id)
+      );
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (uncoveredSets.length === 0) return fields;
+
+  const combined = [...fields];
+  for (let i = 0; i < uncoveredSets.length; i += 2) {
+    const pair = uncoveredSets.slice(i, i + 2);
+    const sonataIds = pair.map((s) => s.id);
+    const sonataSet = new Set(sonataIds);
+    const name = pair.map((s) => s.name).join(' & ');
+    const id = toKebabId(name);
+    if (!id || seenFieldIds.has(id)) continue;
+    seenFieldIds.add(id);
+
+    const echoSlugs = echoes
+      .filter(
+        (echo) =>
+          !isPhantomEcho(echo) &&
+          !isNightmareEcho(echo) &&
+          (echo.cost === 1 || echo.cost === 3) &&
+          echo.sonataIds.some((sId) => sonataSet.has(sId))
+      )
+      .sort((a, b) => b.cost - a.cost || a.name.localeCompare(b.name))
+      .map((echo) => echo.slug);
+
+    combined.push({
+      id,
+      name,
+      region: 'New Release',
+      sonataIds,
+      echoSlugs,
+    });
+  }
+
+  return combined;
+}
+
 export async function syncTacetCatalog(params: {
   sonataSets: readonly SonataSet[];
   echoes: readonly Echo[];
@@ -553,9 +611,14 @@ export async function syncTacetCatalog(params: {
     const nightmareText = pages.get('Nightmare Purification') ?? '';
     const tdNestText = pages.get('Tacet Discord Nest') ?? '';
 
-    const fields = tacetText
+    const parsedFields = tacetText
       ? parseTacetSuppressionPage(tacetText, sonataMatchers, params.echoes)
       : [];
+    const fields = appendUncoveredReleaseFields(
+      parsedFields,
+      params.sonataSets,
+      params.echoes
+    );
     const nightmareNests = nightmareText
       ? parseNightmarePurificationPage(
           nightmareText,
@@ -564,12 +627,15 @@ export async function syncTacetCatalog(params: {
         )
       : [];
     const tdNests = tdNestText
-      ? parseTdNestPage(tdNestText, sonataMatchers, regularLookup, fields)
+      ? parseTdNestPage(tdNestText, sonataMatchers, regularLookup, parsedFields)
       : [];
 
-    if (fields.length > 0) {
+    if (parsedFields.length > 0) {
+      const addedCount = fields.length - parsedFields.length;
+      const suffix =
+        addedCount > 0 ? ` (+${addedCount} day-1 release field${addedCount === 1 ? '' : 's'})` : '';
       console.log(
-        `[sync-tacet] Synced 1:1 from Fandom Wiki: ${fields.length} Tacet Fields, ${nightmareNests.length} Nightmare Nests, ${tdNests.length} TD Nests.`
+        `[sync-tacet] Synced 1:1 from Fandom Wiki: ${parsedFields.length} Tacet Fields${suffix}, ${nightmareNests.length} Nightmare Nests, ${tdNests.length} TD Nests.`
       );
       return {
         key: 'current',
