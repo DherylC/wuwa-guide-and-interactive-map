@@ -1072,7 +1072,8 @@ async function fetchArchiveTopics(
     relFotgRes,
     dpmRes,
     relDpmRes,
-    areaRes,
+    betaAreaRes,
+    relAreaRes,
     phoneRes,
     relPhoneRes,
   ] = await Promise.all([
@@ -1095,6 +1096,7 @@ async function fetchArchiveTopics(
     safeGet<Record<string, unknown>[]>('dpmatrix', 'dpmatrix'),
     safeGetRelease<Record<string, unknown>[]>('dpmatrix', 'dpmatrix'),
     safeGet<Record<string, unknown>[]>('arearp', 'arearp'),
+    safeGetRelease<Record<string, unknown>[]>('arearp', 'arearp'),
     safeGet<Record<string, unknown>[]>('phone', 'phone'),
     safeGetRelease<Record<string, unknown>[]>('phone', 'phone'),
   ]);
@@ -1679,11 +1681,71 @@ async function fetchArchiveTopics(
     });
   }
 
-  // Area Exploration Reports (countries + nested sub-areas)
-  if (Array.isArray(areaRes)) {
-    const nestedTargets: Array<{ areaId: string; title: string }> = [];
-    archive.explorationCountries = areaRes.map((rawCountry) => {
+  // Area Exploration Reports (countries + nested sub-areas, Release-first + Beta supplement)
+  const mergedCountries: Record<string, unknown>[] = [];
+  const betaOnlyAreaIds = new Set<string>();
+  const relCountries = Array.isArray(relAreaRes) ? relAreaRes : [];
+  const betaCountries = Array.isArray(betaAreaRes) ? betaAreaRes : [];
+  if (relCountries.length > 0 || betaCountries.length > 0) {
+    const byCountryId = new Map<string, Record<string, unknown>>();
+    const relAreaIds = new Set<string>();
+
+    for (const rawCountry of relCountries) {
       const c = rawCountry as Record<string, unknown>;
+      const id = String(c.Id ?? '');
+      if (!id) continue;
+      byCountryId.set(id, c);
+      if (Array.isArray(c.Areas)) {
+        for (const ra of c.Areas) {
+          const aid = String((ra as Record<string, unknown>).AreaId ?? '');
+          if (aid) relAreaIds.add(aid);
+        }
+      }
+    }
+
+    for (const rawCountry of betaCountries) {
+      const c = rawCountry as Record<string, unknown>;
+      const id = String(c.Id ?? '');
+      if (!id) continue;
+      const existing = byCountryId.get(id);
+      if (!existing) {
+        if (relCountries.length > 0) betaOnlyAreaIds.add(id);
+        if (Array.isArray(c.Areas)) {
+          for (const ra of c.Areas) {
+            const aid = String((ra as Record<string, unknown>).AreaId ?? '');
+            if (aid && relCountries.length > 0 && !relAreaIds.has(aid)) {
+              betaOnlyAreaIds.add(aid);
+            }
+          }
+        }
+        byCountryId.set(id, c);
+        continue;
+      }
+
+      const existingAreas = Array.isArray(existing.Areas) ? existing.Areas : [];
+      const existingAreaIds = new Set(
+        existingAreas.map((ra) => String((ra as Record<string, unknown>).AreaId ?? ''))
+      );
+      const betaAreas = Array.isArray(c.Areas) ? c.Areas : [];
+      const extraAreas: unknown[] = [];
+      for (const ra of betaAreas) {
+        const aid = String((ra as Record<string, unknown>).AreaId ?? '');
+        if (aid && !existingAreaIds.has(aid)) {
+          betaOnlyAreaIds.add(aid);
+          extraAreas.push(ra);
+        }
+      }
+      if (extraAreas.length > 0) {
+        byCountryId.set(id, { ...existing, Areas: [...existingAreas, ...extraAreas] });
+      }
+    }
+
+    mergedCountries.push(...byCountryId.values());
+  }
+
+  if (mergedCountries.length > 0) {
+    const nestedTargets: Array<{ areaId: string; title: string }> = [];
+    archive.explorationCountries = mergedCountries.map((c) => {
       const rawAreas = Array.isArray(c.Areas) ? c.Areas : [];
       const areas = rawAreas
         .map((ra) => {
@@ -1723,7 +1785,11 @@ async function fetchArchiveTopics(
     await mapConcurrent(Array.from(uniqueAreaIds.entries()), 12, async ([areaId, fallbackTitle]) => {
       try {
         const safeAreaId = assertSafeId(areaId, 'exploration-area');
-        const raw = await fetchJson<Record<string, unknown>>(`${API_BASE}/en/arearp/${encodeURIComponent(safeAreaId)}`, 1);
+        const raw = await fetchJson<Record<string, unknown>>(
+          `${API_BASE}/en/arearp/${encodeURIComponent(safeAreaId)}`,
+          1,
+          betaOnlyAreaIds.has(areaId)
+        );
         const rawReports = Array.isArray(raw.Reports) ? raw.Reports : [];
         const bundle: ArchiveAreaBundle = {
           id: areaId,
@@ -2370,14 +2436,22 @@ async function runSync() {
     gameVersion = 'Offline Seed';
   }
 
-  // 6. All 16 latest Solaris-3 World Maps + real icons
-  const worldMaps: WorldMapConfig[] = await syncWorldMaps(OUT_DIR);
+  // 5b. Audit & heal broken upstream images (prune 404 gallery slides + Fandom fallbacks)
+  if (source === 'hybrid') {
+    await auditAndHealImages({ resonators, weapons, echoes, monsters });
+  }
+
+  // 6. All Solaris-3 World Maps + real icons (+ supplemental Appsample maps for new regions)
+  const worldMaps: WorldMapConfig[] = await syncWorldMaps(OUT_DIR, {
+    explorationCountries: archive.explorationCountries,
+  });
   const mapPins = SOLARIS_MAP_PINS;
 
   // 7. Tacet Fields, Nightmare Nests & TD Nests synced from Fandom Wiki + Encore data
   const tacetCatalog = await syncTacetCatalog({
     sonataSets,
     echoes,
+    explorationCountries: archive.explorationCountries,
     outDir: OUT_DIR,
   });
 
@@ -2468,6 +2542,215 @@ async function runSync() {
   ]);
 
   console.log('[sync-encore] Done!', JSON.stringify(manifest));
+}
+
+async function fetchFandomFallbackIcons(names: readonly string[]): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const uniqueNames = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  for (let i = 0; i < uniqueNames.length; i += 40) {
+    const chunk = uniqueNames.slice(i, i + 40);
+    try {
+      const url = new URL('https://wutheringwaves.fandom.com/api.php');
+      url.searchParams.set('action', 'query');
+      url.searchParams.set('prop', 'pageimages');
+      url.searchParams.set('pithumbsize', '256');
+      url.searchParams.set('redirects', '1');
+      url.searchParams.set('format', 'json');
+      url.searchParams.set('titles', chunk.join('|'));
+      const res = await fetch(url.toString(), {
+        headers: { 'User-Agent': 'WooWa/1.0' },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        query?: {
+          pages?: Record<
+            string,
+            { title?: string; missing?: boolean; thumbnail?: { source?: string } }
+          >;
+          redirects?: Array<{ from?: string; to?: string }>;
+          normalized?: Array<{ from?: string; to?: string }>;
+        };
+      };
+      const thumbByTitle = new Map<string, string>();
+      for (const page of Object.values(data.query?.pages ?? {})) {
+        const src = page.thumbnail?.source;
+        if (!page.missing && typeof page.title === 'string' && typeof src === 'string' && src) {
+          thumbByTitle.set(page.title.toLowerCase(), src);
+          result.set(page.title.toLowerCase(), src);
+        }
+      }
+      for (const red of data.query?.redirects ?? []) {
+        if (red.from && red.to) {
+          const thumb = thumbByTitle.get(red.to.toLowerCase());
+          if (thumb) result.set(red.from.toLowerCase(), thumb);
+        }
+      }
+      for (const norm of data.query?.normalized ?? []) {
+        if (norm.from && norm.to) {
+          const thumb = result.get(norm.to.toLowerCase());
+          if (thumb) result.set(norm.from.toLowerCase(), thumb);
+        }
+      }
+    } catch {
+      // Skip chunk on network failure
+    }
+  }
+  return result;
+}
+
+async function auditAndHealImages(params: {
+  resonators: Resonator[];
+  weapons: Weapon[];
+  echoes: Echo[];
+  monsters: Monster[];
+}): Promise<void> {
+  const headCache = new Map<string, boolean>();
+  const checkUrlOk = async (url: string | undefined): Promise<boolean> => {
+    if (!url) return false;
+    const cached = headCache.get(url);
+    if (cached !== undefined) return cached;
+    try {
+      const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5_000) });
+      const ok = res.ok;
+      headCache.set(url, ok);
+      return ok;
+    } catch {
+      headCache.set(url, false);
+      return false;
+    }
+  };
+
+  // Pre-collect unique URLs to check concurrently
+  const urlsToCheck = new Set<string>();
+  for (const r of params.resonators) {
+    if (r.iconUrl) urlsToCheck.add(r.iconUrl);
+    if (r.portraitUrl) urlsToCheck.add(r.portraitUrl);
+    for (const g of r.galleryImages ?? []) {
+      if (g.url) urlsToCheck.add(g.url);
+    }
+  }
+  for (const w of params.weapons) {
+    if (w.iconUrl) urlsToCheck.add(w.iconUrl);
+    if (w.splashUrl) urlsToCheck.add(w.splashUrl);
+  }
+  for (const e of params.echoes) {
+    if (e.iconUrl) urlsToCheck.add(e.iconUrl);
+  }
+  for (const m of params.monsters) {
+    if (m.iconUrl) urlsToCheck.add(m.iconUrl);
+  }
+
+  await mapConcurrent([...urlsToCheck], 24, async (url) => {
+    await checkUrlOk(url);
+  });
+
+  let prunedSlides = 0;
+  let filledFallbacks = 0;
+  let upstreamMissing = 0;
+  const fandomLookupNames: string[] = [];
+
+  for (const r of params.resonators) {
+    if (r.galleryImages && r.galleryImages.length > 1) {
+      const validSlides = r.galleryImages.filter((g) => headCache.get(g.url) !== false);
+      if (validSlides.length > 0 && validSlides.length < r.galleryImages.length) {
+        prunedSlides += r.galleryImages.length - validSlides.length;
+        r.galleryImages = validSlides;
+      }
+    }
+    if (r.portraitUrl && headCache.get(r.portraitUrl) === false) {
+      if (r.iconUrl && headCache.get(r.iconUrl) !== false) {
+        r.portraitUrl = r.iconUrl;
+        filledFallbacks++;
+      } else {
+        fandomLookupNames.push(r.name);
+      }
+    }
+  }
+
+  for (const w of params.weapons) {
+    const iconOk = Boolean(w.iconUrl && headCache.get(w.iconUrl) !== false);
+    const splashOk = Boolean(w.splashUrl && headCache.get(w.splashUrl) !== false);
+    if (!splashOk && iconOk) {
+      w.splashUrl = w.iconUrl;
+      filledFallbacks++;
+    }
+    if (!iconOk) fandomLookupNames.push(w.name);
+  }
+
+  const workingEchoIconByName = new Map<string, string>();
+  for (const e of params.echoes) {
+    if (e.iconUrl && headCache.get(e.iconUrl) !== false) {
+      workingEchoIconByName.set(e.name.trim().toLowerCase(), e.iconUrl);
+    } else {
+      fandomLookupNames.push(e.name);
+    }
+  }
+  for (const m of params.monsters) {
+    if (!m.iconUrl || headCache.get(m.iconUrl) === false) {
+      const inherited = workingEchoIconByName.get(m.name.trim().toLowerCase());
+      if (inherited) {
+        m.iconUrl = inherited;
+        filledFallbacks++;
+      } else {
+        fandomLookupNames.push(m.name);
+      }
+    }
+  }
+
+  const fandomThumbs =
+    fandomLookupNames.length > 0 ? await fetchFandomFallbackIcons(fandomLookupNames) : new Map<string, string>();
+
+  for (const r of params.resonators) {
+    if ((!r.portraitUrl || headCache.get(r.portraitUrl) === false) && (!r.iconUrl || headCache.get(r.iconUrl) === false)) {
+      const thumb = fandomThumbs.get(r.name.trim().toLowerCase());
+      if (thumb) {
+        r.portraitUrl = thumb;
+        if (!r.iconUrl || headCache.get(r.iconUrl) === false) r.iconUrl = thumb;
+        filledFallbacks++;
+      } else {
+        upstreamMissing++;
+      }
+    }
+  }
+  for (const w of params.weapons) {
+    if (!w.iconUrl || headCache.get(w.iconUrl) === false) {
+      const thumb = fandomThumbs.get(w.name.trim().toLowerCase());
+      if (thumb) {
+        w.iconUrl = thumb;
+        if (!w.splashUrl || headCache.get(w.splashUrl) === false) w.splashUrl = thumb;
+        filledFallbacks++;
+      } else {
+        upstreamMissing++;
+      }
+    }
+  }
+  for (const e of params.echoes) {
+    if (!e.iconUrl || headCache.get(e.iconUrl) === false) {
+      const thumb = fandomThumbs.get(e.name.trim().toLowerCase());
+      if (thumb) {
+        e.iconUrl = thumb;
+        filledFallbacks++;
+      } else {
+        upstreamMissing++;
+      }
+    }
+  }
+  for (const m of params.monsters) {
+    if (!m.iconUrl || headCache.get(m.iconUrl) === false) {
+      const thumb = fandomThumbs.get(m.name.trim().toLowerCase());
+      if (thumb) {
+        m.iconUrl = thumb;
+        filledFallbacks++;
+      } else {
+        upstreamMissing++;
+      }
+    }
+  }
+
+  console.log(
+    `[sync-encore] Image audit: pruned ${prunedSlides} broken gallery slide(s), filled ${filledFallbacks} fallback(s), ${upstreamMissing} upstream 404 URL(s) awaiting CDN upload.`
+  );
 }
 
 runSync().catch((err) => {

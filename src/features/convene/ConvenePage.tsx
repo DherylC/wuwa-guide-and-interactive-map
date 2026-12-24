@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ClockCounterClockwise, Wallet } from '@phosphor-icons/react';
+import { ArrowsClockwise, ClockCounterClockwise, Wallet } from '@phosphor-icons/react';
 import { CustomSelect, type SelectOption } from '../../components/ui/CustomSelect.tsx';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx';
 import { Type } from '../../styles/Type.ts';
@@ -28,7 +28,15 @@ import { useConveneStore } from './useConveneStore.ts';
 
 type LedgerTab = 'history' | 'inventory' | 'ledger';
 
-export function ConvenePage() {
+interface ConvenePageProps {
+  syncState?: {
+    status: 'syncing' | 'ready' | 'error';
+    error: string | null;
+  };
+  onResync?: () => Promise<void>;
+}
+
+export function ConvenePage({ syncState, onResync }: ConvenePageProps = {}) {
   const {
     ready,
     banners,
@@ -154,11 +162,13 @@ export function ConvenePage() {
     }
   };
 
-  if (!ready) {
+  if (!ready || (!activeBanner && syncState?.status === 'syncing')) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <div className="rounded-lg border border-zinc-800 bg-[#111114] p-6 text-sm text-zinc-400">
-          Loading Convene Simulator catalogs…
+          {syncState?.status === 'syncing'
+            ? 'Syncing Convene Simulator catalogs…'
+            : 'Loading Convene Simulator catalogs…'}
         </div>
       </div>
     );
@@ -167,8 +177,20 @@ export function ConvenePage() {
   if (!activeBanner) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="rounded-lg border border-zinc-800 bg-[#111114] p-6 text-sm text-zinc-400">
-          No convene banners found in local cache. Open Settings and re-sync local cache.
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-zinc-800 bg-[#111114] p-6 text-sm text-zinc-400">
+          <span>
+            No convene banners found in local cache. Open Settings and re-sync local cache.
+          </span>
+          {onResync ? (
+            <button
+              type="button"
+              onClick={() => void onResync()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-amber-500/60 hover:text-amber-300 motion-reduce:transition-none"
+            >
+              <ArrowsClockwise className="size-3.5" />
+              Re-sync cache
+            </button>
+          ) : null}
         </div>
       </div>
     );

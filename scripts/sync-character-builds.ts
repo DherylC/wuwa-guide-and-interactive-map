@@ -662,19 +662,30 @@ async function runSync(): Promise<void> {
   console.log(`[sync-builds] Parsed ${guides.length} character build & team guides.`);
 
   // Recompute manifest contentHash consistently across all bundles
-  const [echoesFull, sonatasFull, monstersFull, itemsFull, mapsFull, archiveFull, iconsFull, bannersFull] =
-    await Promise.all([
-      readFile(resolve(DATA_DIR, 'echoes.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'sonata-sets.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'monsters.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'items.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'world-maps.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'archive.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'icons.json'), 'utf8'),
-      readFile(resolve(DATA_DIR, 'convene-banners.json'), 'utf8').catch(() => '[]'),
-    ]);
+  const [
+    echoesFull,
+    sonatasFull,
+    monstersFull,
+    itemsFull,
+    mapsFull,
+    archiveFull,
+    iconsFull,
+    bannersFull,
+    tacetFull,
+  ] = await Promise.all([
+    readFile(resolve(DATA_DIR, 'echoes.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'sonata-sets.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'monsters.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'items.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'world-maps.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'archive.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'icons.json'), 'utf8'),
+    readFile(resolve(DATA_DIR, 'convene-banners.json'), 'utf8').catch(() => '[]'),
+    readFile(resolve(DATA_DIR, 'tacet-fields.json'), 'utf8').catch(() => 'null'),
+  ]);
 
   const conveneBannersParsed = JSON.parse(bannersFull) as unknown[];
+  const tacetCatalogParsed = JSON.parse(tacetFull) as unknown;
 
   const contentHash = createHash('sha256')
     .update(
@@ -690,6 +701,7 @@ async function runSync(): Promise<void> {
         icons: JSON.parse(iconsFull),
         conveneBanners: conveneBannersParsed,
         characterBuilds: guides,
+        tacetCatalog: tacetCatalogParsed,
       })
     )
     .digest('hex')

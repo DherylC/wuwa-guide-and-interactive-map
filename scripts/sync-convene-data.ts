@@ -1239,7 +1239,7 @@ function buildBetaBanners(
       category: 'featured-resonator',
       poolType: 'featured-resonator',
       isMultiChoice: false,
-      bannerImageUrl: '',
+      bannerImageUrl: resonator.portraitUrl || resonator.iconUrl || '',
       featuredFiveStarIds: [resonator.id],
       featuredFiveStarKind: 'resonator',
       featuredFourStarIds: [],
@@ -1267,7 +1267,7 @@ function buildBetaBanners(
       category: 'featured-weapon',
       poolType: 'featured-weapon',
       isMultiChoice: false,
-      bannerImageUrl: '',
+      bannerImageUrl: weapon.splashUrl || weapon.iconUrl || '',
       featuredFiveStarIds: [weapon.id],
       featuredFiveStarKind: 'weapon',
       featuredFourStarIds: [],
@@ -1355,6 +1355,13 @@ async function main(): Promise<void> {
     characterBuilds = [];
   }
 
+  let tacetCatalog: unknown = null;
+  try {
+    tacetCatalog = await readJson<unknown>('tacet-fields.json');
+  } catch {
+    tacetCatalog = null;
+  }
+
   const contentHash = createHash('sha256')
     .update(
       JSON.stringify({
@@ -1369,6 +1376,7 @@ async function main(): Promise<void> {
         icons,
         conveneBanners: banners,
         characterBuilds,
+        tacetCatalog,
       })
     )
     .digest('hex')

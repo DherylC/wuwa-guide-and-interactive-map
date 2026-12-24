@@ -52,7 +52,7 @@ function createRealMarkerIcon(iconUrl: string, collected: boolean): L.Icon {
 export function SolarisMapPage() {
   useDocumentMeta(
     'Interactive Solaris-3 World Maps — WooWa',
-    'Explore Huanglong, Black Shores, Rinascita, Septimont, Lahai-Roi, Roya Frostlands, and Mengzhou with official map icons, pin tracking, and route plotting.'
+    'Explore Huanglong, Black Shores, Rinascita, Septimont, Lahai-Roi, Roya Frostlands, Mengzhou, and New Federation with official map icons, pin tracking, and route plotting.'
   );
 
   const isDesktop = useIsDesktop();
@@ -240,14 +240,45 @@ export function SolarisMapPage() {
 
     const safeTileUrl =
       sanitizeTileUrlTemplate(activeMap.tileUrl) || TRANSPARENT_1PX_PNG;
-    const layer = L.tileLayer(safeTileUrl, {
-      minZoom: activeMap.minZoom,
-      maxZoom: activeMap.maxZoom,
-      tileSize: 256,
-      noWrap: true,
-      bounds,
-      errorTileUrl: TRANSPARENT_1PX_PNG,
-    }).addTo(map);
+    const layer =
+      activeMap.tileScheme === 'appsample-tms'
+        ? (() => {
+            const zoomOffset = activeMap.tileZoomOffset ?? 8;
+            const AppsampleTileLayer = L.TileLayer.extend({
+              getTileUrl(coords: L.Coords): string {
+                const half = Math.pow(2, coords.z - 1);
+                const appX = coords.x - half;
+                const appY = half - 1 - coords.y;
+                if (appX < -half || appX >= half || appY < -half || appY >= half) {
+                  return TRANSPARENT_1PX_PNG;
+                }
+                return safeTileUrl
+                  .replace('{z}', String(coords.z + zoomOffset))
+                  .replace('{x}', String(appX))
+                  .replace('{y}', String(appY));
+              },
+            });
+            // Leaflet's extend() returns a constructable TileLayer subclass.
+            return new (AppsampleTileLayer as unknown as new (
+              urlTemplate: string,
+              options?: L.TileLayerOptions
+            ) => L.TileLayer)(safeTileUrl, {
+              minZoom: activeMap.minZoom,
+              maxZoom: activeMap.maxZoom,
+              tileSize: 256,
+              noWrap: true,
+              bounds,
+              errorTileUrl: TRANSPARENT_1PX_PNG,
+            });
+          })().addTo(map)
+        : L.tileLayer(safeTileUrl, {
+            minZoom: activeMap.minZoom,
+            maxZoom: activeMap.maxZoom,
+            tileSize: 256,
+            noWrap: true,
+            bounds,
+            errorTileUrl: TRANSPARENT_1PX_PNG,
+          }).addTo(map);
 
     tileLayerRef.current = layer;
     map.setMinZoom(activeMap.minZoom);

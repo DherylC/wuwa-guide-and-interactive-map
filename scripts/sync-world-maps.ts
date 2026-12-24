@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import type {
+  ExplorationCountry,
   WorldMapBundle,
   WorldMapCategory,
   WorldMapConfig,
@@ -689,7 +690,454 @@ function parseNuxtDataModule(jsSource: string): {
   return exported as { main?: Record<string, unknown>[]; more?: Record<string, unknown>[] };
 }
 
-export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
+interface AppsampleMapEntry {
+  mid: number;
+  key: string;
+  name: string;
+  url: string;
+  minZoom: number;
+  maxZoom: number;
+  zoom: number;
+}
+
+const APPSAMPLE_ALLOWED_HOSTS = ['game-cdn.appsample.com', 'wuthering.gg'] as const;
+const APPSAMPLE_FALLBACK_CODES: Record<number, number[]> = {
+  1: [4463, 127, 3, 3, 2, 31],
+  2: [2, 3, 3, 3, 7, 11, 67, 773],
+  3: [3, 3, 3, 7, 11, 67, 773],
+};
+const APPSAMPLE_FALLBACK_MAPS: readonly AppsampleMapEntry[] = [
+  {
+    mid: 40,
+    key: 'sierra-buffalo',
+    name: 'Sierra Buffalo',
+    url: 'https://game-cdn.appsample.com/ww/map-sierra-buffalo/v0/{z}/tile-{x}_{y}.jpg',
+    minZoom: 10,
+    maxZoom: 13,
+    zoom: 10,
+  },
+];
+const APPSAMPLE_ICON_FALLBACK = 'https://wuthering.gg/images/mapicons/SP_IconMap_CS_02_UI.png';
+const APPSAMPLE_ICON_NEXUS = 'https://wuthering.gg/images/mapicons/SP_IconMap_CS_01_UI.png';
+const APPSAMPLE_HALF_SPAN_DEG = 0.703125; // 2 tiles * (360 / 2^10) deg/tile at z=10
+const APPSAMPLE_ZOOM_OFFSET = 8;
+
+function stripMapVersionPrefix(name: string): string {
+  return name.replace(/^V\d+(?:\.\d+)?\s+/i, '').trim();
+}
+
+function normalizeMapMatchKey(text: string): string {
+  return stripMapVersionPrefix(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+}
+
+function inferGroupFromCountries(
+  mapName: string,
+  explorationCountries?: readonly ExplorationCountry[]
+): string {
+  const needle = stripMapVersionPrefix(mapName).toLowerCase();
+  if (explorationCountries && needle.length >= 4) {
+    for (const country of explorationCountries) {
+      if (country.title.toLowerCase().includes(needle)) {
+        return country.title;
+      }
+      if (country.areas.some((a) => a.title.toLowerCase().includes(needle))) {
+        return country.title;
+      }
+    }
+    const nonHub = explorationCountries
+      .filter((c) => c.id !== '900' && c.title.trim().length > 0)
+      .sort((a, b) => Number(b.id) - Number(a.id));
+    if (nonHub[0]) return nonHub[0].title;
+  }
+  return 'New Region';
+}
+
+function appsampleLatLngToSimple(lat: number, lng: number): { lat: number; lng: number } {
+  const clampedLat = Math.max(-85, Math.min(85, lat));
+  const mercatorY =
+    Math.log(Math.tan(Math.PI / 4 + (clampedLat * Math.PI) / 360)) * (180 / Math.PI);
+  const simpleLng = ((lng / APPSAMPLE_HALF_SPAN_DEG) * 0.5 + 0.5) * 256;
+  const simpleLat = ((mercatorY / APPSAMPLE_HALF_SPAN_DEG) * 0.5 - 0.5) * 256;
+  return {
+    lat: Math.round(simpleLat * 1000) / 1000,
+    lng: Math.round(simpleLng * 1000) / 1000,
+  };
+}
+
+function decodeAppsampleCoord(raw: unknown, digits: string[]): number {
+  const str = String(raw ?? '');
+  if (!str) return Number.NaN;
+  if (digits.length === 0) return Number(str);
+  const decoded = str.replace(/[1-9]/g, (ch) => {
+    const idx = digits.indexOf(ch);
+    return idx >= 0 ? String(idx) : ch;
+  });
+  return Number(decoded);
+}
+
+function parseAppsampleJsonBlock(js: string, anchor: string): Record<string, string> {
+  const idx = js.indexOf(anchor);
+  if (idx < 0) return {};
+  const openIdx = js.indexOf("JSON.parse('", idx);
+  if (openIdx < 0 || openIdx - idx > 200) return {};
+  const strStart = openIdx + "JSON.parse('".length;
+  let i = strStart;
+  while (i < js.length) {
+    if (js[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (js[i] === "'") break;
+    i++;
+  }
+  const raw = js.slice(strStart, i).replace(/\\'/g, "'");
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string') out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function fetchAppsampleMetadata(): Promise<{
+  maps: AppsampleMapEntry[];
+  categoryNames: Record<string, string>;
+  codes: Record<number, number[]>;
+}> {
+  const categoryNames: Record<string, string> = {
+    z1: 'Resonance Nexus',
+    z2: 'Resonance Beacon',
+    z3: 'Sonance Casket',
+    z4: 'Viewpoint',
+    z6: 'Blobfly',
+    z7: 'Chest / Tidal Heritage',
+    z8: 'Forgery Challenge',
+    z9: 'Boss / Tacet Field',
+    z13: 'Cave',
+    z15: 'Tidal Heritage',
+  };
+  let codes: Record<number, number[]> = { ...APPSAMPLE_FALLBACK_CODES };
+  const maps: AppsampleMapEntry[] = [];
+
+  try {
+    const html = await (
+      await fetch('https://wuthering-waves-map.appsample.com/', {
+        signal: AbortSignal.timeout(15_000),
+      })
+    ).text();
+    const appChunkMatch = html.match(/\/_next\/static\/chunks\/pages\/_app-[A-Za-z0-9_-]+\.js/);
+    if (appChunkMatch) {
+      const js = await (
+        await fetch(`https://wuthering-waves-map.appsample.com${appChunkMatch[0]}`, {
+          signal: AbortSignal.timeout(25_000),
+        })
+      ).text();
+
+      const mapNamesOuter = parseAppsampleJsonBlock(js, '{"zh":{},"en":{"1":"Huanglong"');
+      const mapNames: Record<string, string> = {};
+      // Re-parse the en sub-object explicitly since it is nested under "en"
+      const enIdx = js.indexOf('"en":{"1":"Huanglong"');
+      if (enIdx >= 0) {
+        const braceStart = js.indexOf('{', enIdx + 4);
+        const braceEnd = js.indexOf('}', braceStart);
+        if (braceStart >= 0 && braceEnd > braceStart) {
+          try {
+            const parsedEn: unknown = JSON.parse(
+              js.slice(braceStart, braceEnd + 1).replace(/\\'/g, "'")
+            );
+            if (parsedEn && typeof parsedEn === 'object') {
+              for (const [k, v] of Object.entries(parsedEn)) {
+                if (typeof v === 'string') mapNames[k] = v;
+              }
+            }
+          } catch {
+            // Fall back to empty mapNames if format changed
+          }
+        }
+      }
+      void mapNamesOuter;
+
+      const catEnIdx = js.indexOf('"en":{"z1":"Resonance Nexus"');
+      if (catEnIdx >= 0) {
+        const braceStart = js.indexOf('{', catEnIdx + 4);
+        const braceEnd = js.indexOf('}', braceStart);
+        if (braceStart >= 0 && braceEnd > braceStart) {
+          try {
+            const parsedCat: unknown = JSON.parse(js.slice(braceStart, braceEnd + 1));
+            if (parsedCat && typeof parsedCat === 'object') {
+              for (const [k, v] of Object.entries(parsedCat)) {
+                if (typeof v === 'string') categoryNames[k] = v;
+              }
+            }
+          } catch {
+            // Keep default categoryNames
+          }
+        }
+      }
+
+      const codesMatch = js.match(/codes:\(\)=>[A-Za-z0-9_$]+\}\);var\s+[A-Za-z0-9_$]+=(\{1:\[[\d,]+\][^;]*?\}),/);
+      if (codesMatch) {
+        const nextCodes: Record<number, number[]> = {};
+        for (const pair of codesMatch[1].matchAll(/(\d+):\[([\d,]+)\]/g)) {
+          nextCodes[Number(pair[1])] = pair[2].split(',').map((n) => Number(n));
+        }
+        if (Object.keys(nextCodes).length > 0) codes = nextCodes;
+      }
+
+      const entryRe =
+        /(\d+):\{mid:(\d+),wid:\d+,url:"(https:\/\/game-cdn\.appsample\.com\/ww\/[^"]+)",urlPrefetch:\[[^\]]*\],key:"([a-z0-9-]+)",zoom:([\d.]+),mobiZoom:[\d.]+,minZoom:([\d.]+),maxZoom:([\d.]+)/g;
+      for (const m of js.matchAll(entryRe)) {
+        const mid = Number(m[2]);
+        const key = m[4];
+        const rawUrl = m[3];
+        const safeUrl = sanitizeRemoteUrl(rawUrl.replace(/\{[zxy]\}/gi, '0'), APPSAMPLE_ALLOWED_HOSTS)
+          ? rawUrl
+          : '';
+        if (!safeUrl) continue;
+        const displayName = stripMapVersionPrefix(
+          mapNames[String(mid)] ?? key.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+        );
+        maps.push({
+          mid,
+          key,
+          name: displayName,
+          url: rawUrl,
+          minZoom: Math.floor(Number(m[6])),
+          maxZoom: Math.ceil(Number(m[7])),
+          zoom: Number(m[5]),
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[sync-maps] Appsample metadata probe failed; using fallback seed:', err);
+  }
+
+  return {
+    maps: maps.length > 0 ? maps : [...APPSAMPLE_FALLBACK_MAPS],
+    categoryNames,
+    codes,
+  };
+}
+
+async function resolveAppsampleIcon(type: string, iconCache: Map<string, string>): Promise<string> {
+  const cached = iconCache.get(type);
+  if (cached) return cached;
+  if (type === 'z1') {
+    iconCache.set(type, APPSAMPLE_ICON_NEXUS);
+    return APPSAMPLE_ICON_NEXUS;
+  }
+  if (type === 'z2') {
+    iconCache.set(type, APPSAMPLE_ICON_FALLBACK);
+    return APPSAMPLE_ICON_FALLBACK;
+  }
+  for (const candidate of [
+    `https://game-cdn.appsample.com/ww/markers-v1/${type}.png`,
+    `https://game-cdn.appsample.com/ww/markers-v1/${type}-pin.png`,
+  ]) {
+    try {
+      const r = await fetch(candidate, { method: 'HEAD', signal: AbortSignal.timeout(4_000) });
+      if (r.ok) {
+        iconCache.set(type, candidate);
+        return candidate;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  iconCache.set(type, APPSAMPLE_ICON_FALLBACK);
+  return APPSAMPLE_ICON_FALLBACK;
+}
+
+async function syncAppsampleSupplementalMaps(
+  mapsDir: string,
+  existingConfigs: WorldMapConfig[],
+  explorationCountries?: readonly ExplorationCountry[]
+): Promise<WorldMapConfig[]> {
+  const coveredKeys = new Set<string>();
+  for (const cfg of existingConfigs) {
+    coveredKeys.add(normalizeMapMatchKey(cfg.id));
+    coveredKeys.add(normalizeMapMatchKey(cfg.name));
+  }
+
+  const { maps, categoryNames, codes } = await fetchAppsampleMetadata();
+  const missingMaps = maps.filter((entry) => {
+    const keyNorm = normalizeMapMatchKey(entry.key);
+    const nameNorm = normalizeMapMatchKey(entry.name);
+    if (keyNorm === 'main') return false;
+    if (coveredKeys.has(keyNorm) || coveredKeys.has(nameNorm)) return false;
+    // Skip substring overlap with existing wuthering.gg map names (e.g. "Frostlands Surface" vs "Roya Frostlands")
+    for (const existing of existingConfigs) {
+      const existNorm = normalizeMapMatchKey(existing.name);
+      if (
+        (keyNorm.length >= 6 && existNorm.includes(keyNorm)) ||
+        (nameNorm.length >= 6 && existNorm.includes(nameNorm)) ||
+        (existNorm.length >= 6 && nameNorm.includes(existNorm))
+      ) {
+        return false;
+      }
+    }
+    return entry.mid >= 35;
+  });
+
+  if (missingMaps.length === 0) return [];
+
+  let markersPayload: {
+    code?: number;
+    headers?: string[];
+    data?: unknown[][];
+  } | null = null;
+
+  for (const endpoint of [
+    'https://game-data.b-cdn.net/ww/markers_all.v3.json',
+    'https://game-data.lemonapi.com/ww/markers_all.v3.json',
+  ]) {
+    try {
+      const res = await fetch(endpoint, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) continue;
+      markersPayload = (await res.json()) as {
+        code?: number;
+        headers?: string[];
+        data?: unknown[][];
+      };
+      if (Array.isArray(markersPayload.headers) && Array.isArray(markersPayload.data)) {
+        break;
+      }
+    } catch {
+      // Try backup endpoint
+    }
+  }
+
+  const headers = markersPayload?.headers ?? [];
+  const rows = markersPayload?.data ?? [];
+  const codeNum = markersPayload?.code ?? 0;
+  const factors = codeNum && codes[codeNum] ? codes[codeNum] : [];
+  const cipherDigits =
+    factors.length > 0 ? (`0${factors.reduce((acc, n) => acc * n, 1)}`).split('') : [];
+
+  const idxMid = headers.indexOf('mid');
+  const idxType = headers.indexOf('type');
+  const idxLat = headers.indexOf('lat');
+  const idxLng = headers.indexOf('lng');
+  const idxId = headers.indexOf('id');
+
+  const iconCache = new Map<string, string>();
+  const addedConfigs: WorldMapConfig[] = [];
+
+  for (const entry of missingMaps) {
+    const mapRows =
+      idxMid >= 0 ? rows.filter((row) => Number(row[idxMid]) === entry.mid) : [];
+    const catMap = new Map<string, WorldMapCategory>();
+    const markers: WorldMapMarker[] = [];
+
+    const uniqueTypes = [...new Set(mapRows.map((r) => String(r[idxType] ?? '')))].filter(Boolean);
+    for (const type of uniqueTypes) {
+      await resolveAppsampleIcon(type, iconCache);
+    }
+
+    for (let i = 0; i < mapRows.length; i++) {
+      const row = mapRows[i];
+      const rawType = String(row[idxType] ?? '');
+      if (!rawType) continue;
+      const lat = decodeAppsampleCoord(row[idxLat], cipherDigits);
+      const lng = decodeAppsampleCoord(row[idxLng], cipherDigits);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+      const simple = appsampleLatLngToSimple(lat, lng);
+      if (simple.lat < -256 || simple.lat > 0 || simple.lng < 0 || simple.lng > 256) {
+        continue;
+      }
+
+      const title = categoryNames[rawType] ?? rawType.toUpperCase();
+      const iconUrl = iconCache.get(rawType) ?? APPSAMPLE_ICON_FALLBACK;
+      const categoryId = `as-${rawType}`;
+      const existingCat = catMap.get(categoryId);
+      if (existingCat) {
+        existingCat.count++;
+      } else {
+        catMap.set(categoryId, {
+          id: categoryId,
+          typeId: rawType,
+          title,
+          group: inferCategoryGroup(title, false, 0, rawType, iconUrl),
+          iconUrl,
+          count: 1,
+          isMain: rawType === 'z1' || rawType === 'z2',
+        });
+      }
+
+      const markerId = String(row[idxId] ?? i);
+      markers.push({
+        id: `${entry.key}:${categoryId}:${markerId}`,
+        categoryId,
+        title,
+        iconUrl,
+        lat: simple.lat,
+        lng: simple.lng,
+        rawX: Math.round(lng * 1e6),
+        rawY: Math.round(lat * 1e6),
+      });
+    }
+
+    const safeMapId = entry.key.replace(/[^a-z0-9-]/g, '');
+    if (!safeMapId) continue;
+
+    const bundle: WorldMapBundle = {
+      mapId: safeMapId,
+      categories: Array.from(catMap.values()).sort((a, b) => b.count - a.count),
+      markers,
+    };
+
+    const dataPath = `/data/v1/maps/${safeMapId}.json`;
+    const outPath = resolve(mapsDir, `${safeMapId}.json`);
+    if (!outPath.startsWith(resolve(mapsDir) + sep)) {
+      throw new Error(`Unsafe map output path: ${outPath}`);
+    }
+    await writeFile(outPath, JSON.stringify(bundle));
+
+    const group = inferGroupFromCountries(entry.name, explorationCountries);
+    const minZoom = Math.max(1, entry.minZoom - APPSAMPLE_ZOOM_OFFSET);
+    const maxZoom = Math.max(minZoom + 1, entry.maxZoom - APPSAMPLE_ZOOM_OFFSET);
+    const zoom = Math.min(maxZoom, Math.max(minZoom, entry.zoom - APPSAMPLE_ZOOM_OFFSET) + 0.5);
+
+    addedConfigs.push({
+      id: safeMapId,
+      name: entry.name,
+      group,
+      tileUrl: entry.url,
+      tileScheme: 'appsample-tms',
+      tileZoomOffset: APPSAMPLE_ZOOM_OFFSET,
+      center: [-128, 128],
+      zoom,
+      minZoom,
+      maxZoom,
+      coords: {
+        mapSize: 256,
+        mapStartX: 128,
+        mapStartY: 128,
+      },
+      markerCount: markers.length,
+      dataPath,
+    });
+
+    console.log(
+      `[sync-maps] Supplemental ${entry.name} (${group}, Appsample): ${markers.length} markers (${bundle.categories.length} types)`
+    );
+  }
+
+  return addedConfigs;
+}
+
+export async function syncWorldMaps(
+  outDir: string,
+  options?: { explorationCountries?: readonly ExplorationCountry[] }
+): Promise<WorldMapConfig[]> {
   const mapsDir = resolve(outDir, 'maps');
   await mkdir(mapsDir, { recursive: true });
 
@@ -898,6 +1346,19 @@ export async function syncWorldMaps(outDir: string): Promise<WorldMapConfig[]> {
         dataPath: `/data/v1/maps/${spec.id}.json`,
       });
     }
+  }
+
+  try {
+    const supplemental = await syncAppsampleSupplementalMaps(
+      mapsDir,
+      configs,
+      options?.explorationCountries
+    );
+    if (supplemental.length > 0) {
+      configs.push(...supplemental);
+    }
+  } catch (err) {
+    console.warn('[sync-maps] Supplemental Appsample map sync skipped:', err);
   }
 
   return configs;

@@ -32,17 +32,24 @@ export interface SyncStatusState {
   error: string | null;
 }
 
-async function fetchBundle<T>(path: string): Promise<T> {
-  const res = await fetch(path, { cache: 'no-cache' });
+async function fetchBundle<T>(
+  path: string,
+  cacheMode: RequestCache = 'no-cache'
+): Promise<T> {
+  const res = await fetch(path, { cache: cacheMode });
   if (!res.ok) {
     throw new Error(`Failed to fetch ${path} (${res.status})`);
   }
   return (await res.json()) as T;
 }
 
-async function fetchOptionalBundle<T>(path: string, fallback: T): Promise<T> {
+async function fetchOptionalBundle<T>(
+  path: string,
+  fallback: T,
+  cacheMode: RequestCache = 'no-cache'
+): Promise<T> {
   try {
-    const res = await fetch(path, { cache: 'no-cache' });
+    const res = await fetch(path, { cache: cacheMode });
     if (!res.ok) {
       return fallback;
     }
@@ -55,13 +62,14 @@ async function fetchOptionalBundle<T>(path: string, fallback: T): Promise<T> {
 export async function syncGameDataIfNeeded(options?: {
   force?: boolean;
 }): Promise<DataManifest> {
-  const manifest = await fetchBundle<DataManifest>('/data/v1/manifest.json');
+  const manifest = await fetchBundle<DataManifest>('/data/v1/manifest.json', 'no-store');
   const existingMeta = await db.syncMeta.get('current');
   const resonatorCount = await db.resonators.count();
   const worldMapCount = await db.worldMaps.count();
   const bannerCount = await db.conveneBanners.count();
   const buildsCount = await db.characterBuilds.count();
   const tacetCatalogCount = await db.tacetCatalog.count();
+  const expectedBannerCount = manifest.counts.conveneBanners ?? 0;
 
   const needsHydration =
     options?.force === true ||
@@ -70,7 +78,7 @@ export async function syncGameDataIfNeeded(options?: {
     existingMeta.manifest.schemaVersion !== manifest.schemaVersion ||
     existingMeta.manifest.contentHash !== manifest.contentHash ||
     resonatorCount === 0 ||
-    bannerCount === 0 ||
+    (expectedBannerCount > 0 && bannerCount === 0) ||
     ((manifest.counts.characterBuilds ?? 0) > 0 && buildsCount === 0) ||
     ((manifest.counts.tacetFields ?? 0) > 0 && tacetCatalogCount === 0);
 
@@ -78,6 +86,8 @@ export async function syncGameDataIfNeeded(options?: {
     void preloadCatalogCaches();
     return existingMeta.manifest;
   }
+
+  const versionQuery = `?v=${encodeURIComponent(manifest.contentHash)}`;
 
   const [
     resonators,
@@ -94,19 +104,21 @@ export async function syncGameDataIfNeeded(options?: {
     characterBuilds,
     tacetCatalog,
   ] = await Promise.all([
-    fetchBundle<Resonator[]>('/data/v1/resonators.json'),
-    fetchBundle<Weapon[]>('/data/v1/weapons.json'),
-    fetchBundle<Echo[]>('/data/v1/echoes.json'),
-    fetchBundle<SonataSet[]>('/data/v1/sonata-sets.json'),
-    fetchBundle<Monster[]>('/data/v1/monsters.json'),
-    fetchBundle<GameItem[]>('/data/v1/items.json'),
-    fetchBundle<WorldMapConfig[]>('/data/v1/world-maps.json'),
-    fetchBundle<MapPin[]>('/data/v1/map-pins.json'),
-    fetchBundle<ArchiveData>('/data/v1/archive.json'),
-    fetchBundle<IconCatalog>('/data/v1/icons.json'),
-    fetchOptionalBundle<ConveneBannerRecord[]>('/data/v1/convene-banners.json', []),
-    fetchOptionalBundle<CharacterBuildGuide[]>('/data/v1/character-builds.json', []),
-    fetchOptionalBundle<TacetCatalogData | null>('/data/v1/tacet-fields.json', null),
+    fetchBundle<Resonator[]>(`/data/v1/resonators.json${versionQuery}`),
+    fetchBundle<Weapon[]>(`/data/v1/weapons.json${versionQuery}`),
+    fetchBundle<Echo[]>(`/data/v1/echoes.json${versionQuery}`),
+    fetchBundle<SonataSet[]>(`/data/v1/sonata-sets.json${versionQuery}`),
+    fetchBundle<Monster[]>(`/data/v1/monsters.json${versionQuery}`),
+    fetchBundle<GameItem[]>(`/data/v1/items.json${versionQuery}`),
+    fetchBundle<WorldMapConfig[]>(`/data/v1/world-maps.json${versionQuery}`),
+    fetchBundle<MapPin[]>(`/data/v1/map-pins.json${versionQuery}`),
+    fetchBundle<ArchiveData>(`/data/v1/archive.json${versionQuery}`),
+    fetchBundle<IconCatalog>(`/data/v1/icons.json${versionQuery}`),
+    expectedBannerCount > 0
+      ? fetchBundle<ConveneBannerRecord[]>(`/data/v1/convene-banners.json${versionQuery}`)
+      : fetchOptionalBundle<ConveneBannerRecord[]>(`/data/v1/convene-banners.json${versionQuery}`, []),
+    fetchOptionalBundle<CharacterBuildGuide[]>(`/data/v1/character-builds.json${versionQuery}`, []),
+    fetchOptionalBundle<TacetCatalogData | null>(`/data/v1/tacet-fields.json${versionQuery}`, null),
   ]);
 
   // Atomically replace ONLY game data tables; user tables remain untouched.

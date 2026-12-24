@@ -125,7 +125,12 @@ export function App() {
                   <Route path="archive/stories/:storyId" element={<StoryReaderPage />} />
                   <Route path="archive/entries/:kind" element={<ArchiveCollectionPage />} />
                   <Route path="map" element={<SolarisMapPage />} />
-                  <Route path="convene" element={<ConvenePage />} />
+                  <Route
+                    path="convene"
+                    element={
+                      <ConvenePage syncState={syncState} onResync={syncState.resync} />
+                    }
+                  />
                   <Route path="tacet-sim" element={<TacetSimPage />} />
                   <Route
                     path="settings"

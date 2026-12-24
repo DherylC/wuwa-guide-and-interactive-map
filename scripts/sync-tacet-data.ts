@@ -4,7 +4,7 @@ import {
   isNightmareEcho,
   isPhantomEcho,
 } from '../src/features/tacet/tacetCatalog.ts';
-import type { Echo, SonataSet } from '../src/types/game.ts';
+import type { Echo, ExplorationCountry, SonataSet } from '../src/types/game.ts';
 import type {
   TacetCatalogData,
   TacetFieldDef,
@@ -538,10 +538,40 @@ async function readExistingFallback(outDir: string): Promise<TacetCatalogData | 
   }
 }
 
+function detectNewRegionName(
+  parsedFields: readonly TacetFieldDef[],
+  explorationCountries?: readonly ExplorationCountry[]
+): string {
+  if (!explorationCountries || explorationCountries.length === 0) {
+    return 'New Region';
+  }
+
+  const fieldTexts = parsedFields.map((f) => `${f.region} ${f.name}`.toLowerCase());
+  const uncovered = explorationCountries.filter((country) => {
+    const title = country.title.trim().toLowerCase();
+    if (!title || title === 'region' || title === 'solaris-3') return false;
+    const countryCovered = fieldTexts.some((txt) => txt.includes(title));
+    if (countryCovered) return false;
+    const anyAreaCovered = country.areas.some((area) => {
+      const areaTitle = area.title.trim().toLowerCase();
+      return areaTitle.length >= 4 && fieldTexts.some((txt) => txt.includes(areaTitle));
+    });
+    return !anyAreaCovered;
+  });
+
+  if (uncovered.length === 0) return 'New Region';
+
+  const nonHub = uncovered.filter((c) => c.id !== '900');
+  const pool = nonHub.length > 0 ? nonHub : uncovered;
+  const sorted = [...pool].sort((a, b) => Number(b.id) - Number(a.id));
+  return sorted[0]?.title.trim() || 'New Region';
+}
+
 function appendUncoveredReleaseFields(
   fields: TacetFieldDef[],
   sonataSets: readonly SonataSet[],
-  echoes: readonly Echo[]
+  echoes: readonly Echo[],
+  fallbackRegion: string
 ): TacetFieldDef[] {
   const coveredSonataIds = new Set(fields.flatMap((f) => f.sonataIds));
   const seenFieldIds = new Set(fields.map((f) => f.id));
@@ -587,7 +617,7 @@ function appendUncoveredReleaseFields(
     combined.push({
       id,
       name,
-      region: 'New Release',
+      region: fallbackRegion,
       sonataIds,
       echoSlugs,
     });
@@ -596,9 +626,71 @@ function appendUncoveredReleaseFields(
   return combined;
 }
 
+function appendUncoveredReleaseTdNests(
+  parsedNests: TacetNestDef[],
+  parsedFields: readonly TacetFieldDef[],
+  sonataSets: readonly SonataSet[],
+  echoes: readonly Echo[],
+  fallbackRegion: string
+): TacetNestDef[] {
+  const coveredFieldSonataIds = new Set(parsedFields.flatMap((f) => f.sonataIds));
+  const coveredNestSonataIds = new Set(parsedNests.flatMap((n) => n.sonataIds));
+  const seenIds = new Set(parsedNests.map((n) => n.id));
+
+  const uncoveredSets = sonataSets
+    .filter((set) => {
+      if (
+        set.isBeta ||
+        set.threePieceEffect ||
+        coveredFieldSonataIds.has(set.id) ||
+        coveredNestSonataIds.has(set.id)
+      ) {
+        return false;
+      }
+      return echoes.some(
+        (echo) =>
+          !isPhantomEcho(echo) &&
+          !isNightmareEcho(echo) &&
+          (echo.cost === 1 || echo.cost === 3) &&
+          echo.sonataIds.includes(set.id)
+      );
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (uncoveredSets.length === 0) return parsedNests;
+
+  const id = toKebabId(`${fallbackRegion}-td-nest`);
+  if (!id || seenIds.has(id)) return parsedNests;
+
+  const sonataIds = uncoveredSets.map((s) => s.id);
+  const sonataSet = new Set(sonataIds);
+  const echoSlugs = echoes
+    .filter(
+      (echo) =>
+        !isPhantomEcho(echo) &&
+        !isNightmareEcho(echo) &&
+        (echo.cost === 1 || echo.cost === 3) &&
+        echo.sonataIds.some((sId) => sonataSet.has(sId))
+    )
+    .sort((a, b) => b.cost - a.cost || a.name.localeCompare(b.name))
+    .map((echo) => echo.slug);
+
+  return [
+    ...parsedNests,
+    {
+      id,
+      name: fallbackRegion,
+      region: fallbackRegion,
+      sonataIds,
+      ...(echoSlugs.length > 0 ? { echoSlugs } : {}),
+    },
+  ];
+}
+
 export async function syncTacetCatalog(params: {
   sonataSets: readonly SonataSet[];
   echoes: readonly Echo[];
+  explorationCountries?: readonly ExplorationCountry[];
   outDir: string;
 }): Promise<TacetCatalogData> {
   const sonataMatchers = buildSonataMatchers(params.sonataSets);
@@ -614,10 +706,12 @@ export async function syncTacetCatalog(params: {
     const parsedFields = tacetText
       ? parseTacetSuppressionPage(tacetText, sonataMatchers, params.echoes)
       : [];
+    const fallbackRegion = detectNewRegionName(parsedFields, params.explorationCountries);
     const fields = appendUncoveredReleaseFields(
       parsedFields,
       params.sonataSets,
-      params.echoes
+      params.echoes,
+      fallbackRegion
     );
     const nightmareNests = nightmareText
       ? parseNightmarePurificationPage(
@@ -626,16 +720,30 @@ export async function syncTacetCatalog(params: {
           nightmareLookup
         )
       : [];
-    const tdNests = tdNestText
+    const parsedTdNests = tdNestText
       ? parseTdNestPage(tdNestText, sonataMatchers, regularLookup, parsedFields)
       : [];
+    const tdNests = appendUncoveredReleaseTdNests(
+      parsedTdNests,
+      parsedFields,
+      params.sonataSets,
+      params.echoes,
+      fallbackRegion
+    );
 
     if (parsedFields.length > 0) {
-      const addedCount = fields.length - parsedFields.length;
-      const suffix =
-        addedCount > 0 ? ` (+${addedCount} day-1 release field${addedCount === 1 ? '' : 's'})` : '';
+      const addedFields = fields.length - parsedFields.length;
+      const addedNests = tdNests.length - parsedTdNests.length;
+      const fieldSuffix =
+        addedFields > 0
+          ? ` (+${addedFields} day-1 field${addedFields === 1 ? '' : 's'} in ${fallbackRegion})`
+          : '';
+      const nestSuffix =
+        addedNests > 0
+          ? ` (+${addedNests} day-1 nest${addedNests === 1 ? '' : 's'} in ${fallbackRegion})`
+          : '';
       console.log(
-        `[sync-tacet] Synced 1:1 from Fandom Wiki: ${parsedFields.length} Tacet Fields${suffix}, ${nightmareNests.length} Nightmare Nests, ${tdNests.length} TD Nests.`
+        `[sync-tacet] Synced 1:1 from Fandom Wiki: ${parsedFields.length} Tacet Fields${fieldSuffix}, ${nightmareNests.length} Nightmare Nests, ${parsedTdNests.length} TD Nests${nestSuffix}.`
       );
       return {
         key: 'current',

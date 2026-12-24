@@ -4,6 +4,7 @@ import { sanitizeImageUrl } from '../../lib/sanitizeUrl.ts';
 
 interface AssetImageProps {
   src?: string;
+  fallbackSrc?: string;
   alt: string;
   fallbackText: string;
   width?: number;
@@ -15,6 +16,7 @@ interface AssetImageProps {
 
 export function AssetImage({
   src,
+  fallbackSrc,
   alt,
   fallbackText,
   width = 96,
@@ -23,10 +25,22 @@ export function AssetImage({
   fit,
 }: AssetImageProps) {
   const safeSrc = sanitizeImageUrl(src);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const failed = !safeSrc || failedSrc === safeSrc;
+  const safeFallback = sanitizeImageUrl(fallbackSrc);
+  const srcKey = `${safeSrc}|${safeFallback}`;
+  const [failState, setFailState] = useState<{ srcKey: string; step: 0 | 1 | 2 }>({
+    srcKey,
+    step: 0,
+  });
 
-  if (failed) {
+  const step: 0 | 1 | 2 = failState.srcKey === srcKey ? failState.step : 0;
+  const activeSrc =
+    step === 0
+      ? safeSrc || safeFallback
+      : step === 1 && safeFallback && safeFallback !== safeSrc
+        ? safeFallback
+        : '';
+
+  if (!activeSrc) {
     const initials = fallbackText
       .split(/\s+/)
       .slice(0, 2)
@@ -49,7 +63,7 @@ export function AssetImage({
 
   return (
     <img
-      src={safeSrc}
+      src={activeSrc}
       alt={alt}
       width={width}
       height={height}
@@ -58,7 +72,11 @@ export function AssetImage({
       referrerPolicy="no-referrer"
       draggable={false}
       onContextMenu={(e) => e.preventDefault()}
-      onError={() => setFailedSrc(safeSrc || null)}
+      onError={() => {
+        const nextStep: 1 | 2 =
+          step === 0 && safeSrc && safeFallback && safeFallback !== safeSrc ? 1 : 2;
+        setFailState({ srcKey, step: nextStep });
+      }}
       style={fit ? { objectFit: fit } : undefined}
       className={cn('object-cover', className)}
     />

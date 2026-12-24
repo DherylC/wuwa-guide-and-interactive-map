@@ -595,6 +595,8 @@ export interface WorldMapConfig {
   name: string;
   group: string;
   tileUrl: string;
+  tileScheme?: 'standard' | 'appsample-tms';
+  tileZoomOffset?: number;
   center: [number, number];
   zoom: number;
   minZoom: number;
