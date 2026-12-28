@@ -184,6 +184,7 @@ export function TacetSimPage() {
             }
           : null
       );
+      setInspectedState(null);
     },
     [store]
   );
@@ -203,6 +204,7 @@ export function TacetSimPage() {
             }
           : null
       );
+      setInspectedState(null);
     },
     [activeDropSession, store]
   );

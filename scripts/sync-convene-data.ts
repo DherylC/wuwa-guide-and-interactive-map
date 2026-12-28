@@ -202,6 +202,18 @@ interface LimitedResult {
   lastThree: string[];
 }
 
+interface PrydwenBannerCard {
+  category: 'character' | 'weapon';
+  name: string;
+  imageUrl: string;
+  version: string;
+  phaseHint: number;
+  startDate: string;
+  endDate: string;
+  featuredFiveNames: string[];
+  featuredFourNames: string[];
+}
+
 interface MediaWikiPage {
   title?: string;
   missing?: string;
@@ -1126,6 +1138,369 @@ function buildLimitedRecords(enriched: EnrichedEntry[], ctx: BuildContext): Limi
   };
 }
 
+const PRYDWEN_BANNERS_URL = 'https://www.prydwen.gg/wuthering-waves/banners';
+const PRYDWEN_USER_AGENT = USER_AGENT;
+
+function isNumericVersion(version: string): boolean {
+  return /^\d+(?:\.\d+)*$/.test(version.trim());
+}
+
+function compareVersions(a: string, b: string): number {
+  const left = a.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const right = b.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function parsePrydwenRange(value: string): { startDate: string; endDate: string } {
+  const match =
+    /([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})\s*[\u2013\u2014-]\s*([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})/.exec(
+      value
+    );
+  if (!match) return { startDate: '', endDate: '' };
+  const startMonth = MONTHS[match[1].toLowerCase()];
+  const endMonth = MONTHS[match[4].toLowerCase()];
+  if (!startMonth || !endMonth) return { startDate: '', endDate: '' };
+  return {
+    startDate: `${match[3]}-${startMonth}-${match[2].padStart(2, '0')}`,
+    endDate: `${match[6]}-${endMonth}-${match[5].padStart(2, '0')}`,
+  };
+}
+
+function extractPrydwenBannerArt(body: string): string {
+  const artStart = body.search(
+    /<div\b[^>]*class\s*=\s*["'][^"']*\bbanner-art\b/i
+  );
+  if (artStart < 0) return '';
+  const rarityMatch = /<span\b[^>]*class\s*=\s*["']rarity["']/i.exec(
+    body.slice(artStart)
+  );
+  const artEnd = rarityMatch
+    ? artStart + rarityMatch.index
+    : Math.min(body.length, artStart + 2500);
+  const segment = body.slice(artStart, artEnd);
+  const imgRe = /<img\b[^>]*>/gi;
+  let imgMatch;
+  while ((imgMatch = imgRe.exec(segment))) {
+    const tag = imgMatch[0];
+    if (/lightcone-card-image/i.test(tag)) continue;
+    let src = decodeEntities(getAttr(tag, 'src')).trim();
+    if (!src) continue;
+    if (src.startsWith('//')) src = `https:${src}`;
+    if (src.startsWith('https://')) return src;
+  }
+  return '';
+}
+
+function extractPrydwenRateUpNames(groupHtml: string): string[] {
+  const names: string[] = [];
+  const anchorRe =
+    /<a\b[^>]*class\s*=\s*["'][^"']*\bfeatured-rate-up\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorRe.exec(groupHtml))) {
+    const name = stripTags(match[1]);
+    if (name) names.push(name);
+  }
+  return dedupe(names);
+}
+
+function parsePrydwenBannerCards(html: string): PrydwenBannerCard[] {
+  const cards: PrydwenBannerCard[] = [];
+  const articleRe = /<article\b([^>]*)>([\s\S]*?)<\/article>/gi;
+  let articleMatch;
+  while ((articleMatch = articleRe.exec(html))) {
+    const attrs = articleMatch[1];
+    const body = articleMatch[2];
+    if (!/data-banner-card\s*=\s*["']true["']/i.test(attrs)) continue;
+
+    const categoryRaw = getAttr(attrs, 'data-category').toLowerCase();
+    if (categoryRaw !== 'character' && categoryRaw !== 'weapon') continue;
+    const section = getAttr(attrs, 'data-section').toLowerCase();
+    if (section !== 'current' && section !== 'upcoming') continue;
+
+    const nameMatch =
+      /<p\b[^>]*class\s*=\s*["'][^"']*\bbanner-name\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i.exec(
+        body
+      );
+    const name = nameMatch ? stripTags(nameMatch[1]) : '';
+    if (!name) continue;
+
+    const phaseMatch =
+      /<span>\s*Patch\s+([\d.]+)(?:\s+Phase\s+(\d+))?\s*<\/span>/i.exec(body);
+    if (!phaseMatch) continue;
+    const version = phaseMatch[1];
+    const phaseHint = phaseMatch[2] ? Number.parseInt(phaseMatch[2], 10) : 1;
+
+    const startIso = getAttr(body, 'data-start-na');
+    const endIso = getAttr(body, 'data-end-na');
+    let startDate = /^(\d{4}-\d{2}-\d{2})/.exec(startIso)?.[1] ?? '';
+    let endDate = /^(\d{4}-\d{2}-\d{2})/.exec(endIso)?.[1] ?? '';
+    if (!startDate || !endDate) {
+      const range = parsePrydwenRange(
+        decodeEntities(getAttr(body, 'data-range-na'))
+      );
+      startDate = startDate || range.startDate;
+      endDate = endDate || range.endDate;
+    }
+    if (!startDate || !endDate) continue;
+
+    const rateUpStart = body.search(
+      /aria-label\s*=\s*["']Featured Rate Up["']/i
+    );
+    const secondaryStart = body.search(
+      /aria-label\s*=\s*["']Secondary Rate Up["']/i
+    );
+    const fiveGroupHtml =
+      rateUpStart >= 0
+        ? body.slice(
+            rateUpStart,
+            secondaryStart > rateUpStart ? secondaryStart : undefined
+          )
+        : '';
+    const fourGroupHtml =
+      secondaryStart >= 0 ? body.slice(secondaryStart) : '';
+
+    cards.push({
+      category: categoryRaw,
+      name,
+      imageUrl: extractPrydwenBannerArt(body),
+      version,
+      phaseHint: Number.isFinite(phaseHint) && phaseHint > 0 ? phaseHint : 1,
+      startDate,
+      endDate,
+      featuredFiveNames: extractPrydwenRateUpNames(fiveGroupHtml),
+      featuredFourNames: extractPrydwenRateUpNames(fourGroupHtml),
+    });
+  }
+  return cards;
+}
+
+async function fetchPrydwenBannersHtml(): Promise<string> {
+  const response = await fetch(PRYDWEN_BANNERS_URL, {
+    headers: {
+      'User-Agent': PRYDWEN_USER_AGENT,
+      Accept: 'text/html,application/xhtml+xml',
+    },
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} for ${PRYDWEN_BANNERS_URL}`);
+  }
+  return response.text();
+}
+
+function buildPrydwenFallbackBanners(
+  existing: ConveneBannerRecord[],
+  html: string,
+  resonators: Resonator[],
+  weapons: Weapon[],
+  ctx: BuildContext
+): ConveneBannerRecord[] {
+  const cards = parsePrydwenBannerCards(html);
+  if (cards.length === 0) return [];
+
+  const existingKeys = new Set<string>();
+  let maxVersion = '0';
+  let maxSortOrder = 0;
+  for (const record of existing) {
+    const primary = record.featuredFiveStarIds[0] ?? '';
+    existingKeys.add(`${record.poolType}|${primary}|${record.startDate}`);
+    if (maxSortOrder < record.sortOrder) maxSortOrder = record.sortOrder;
+    if (isNumericVersion(record.version) && compareVersions(record.version, maxVersion) > 0) {
+      maxVersion = record.version;
+    }
+  }
+
+  const latestLimited = [...existing]
+    .filter(
+      (record) =>
+        record.poolType === 'featured-resonator' ||
+        record.poolType === 'featured-weapon'
+    )
+    .sort((a, b) => b.sortOrder - a.sortOrder);
+  const latestRes = latestLimited.find(
+    (record) => record.poolType === 'featured-resonator'
+  );
+  const latestWeapon = latestLimited.find(
+    (record) => record.poolType === 'featured-weapon'
+  );
+  const baseOffRes = filterIds(
+    dedupe([
+      ...(latestRes?.offBannerFourStarResonatorIds ??
+        existingIds(LAUNCH_4_RESONATORS, ctx.resonatorIds)),
+      ...(latestRes?.featuredFourStarIds ?? []),
+    ]),
+    new Set<string>(),
+    ctx.betaResonatorIds
+  );
+  const baseOffWeapon = filterIds(
+    dedupe([
+      ...(latestWeapon?.offBannerFourStarWeaponIds ??
+        existingIds(LAUNCH_4_WEAPONS, ctx.weaponIds)),
+      ...(latestWeapon?.featuredFourStarIds ?? []),
+    ]),
+    new Set<string>(),
+    ctx.betaWeaponIds
+  );
+  const baseThree = filterIds(
+    latestWeapon?.threeStarWeaponIds ??
+      existingIds(LAUNCH_3_WEAPONS, ctx.weaponIds),
+    new Set<string>(),
+    ctx.betaWeaponIds
+  );
+
+  const resonatorById = new Map(resonators.map((item) => [item.id, item]));
+  const weaponById = new Map(weapons.map((item) => [item.id, item]));
+  const usedIds = new Set(existing.map((record) => record.id));
+  const generatedKeys = new Set<string>();
+
+  const sortedCards = [...cards].sort(
+    (a, b) =>
+      compareDates(a.startDate, b.startDate) ||
+      compareVersions(a.version, b.version) ||
+      a.category.localeCompare(b.category) ||
+      a.name.localeCompare(b.name)
+  );
+
+  const created: ConveneBannerRecord[] = [];
+  for (const card of sortedCards) {
+    if (compareVersions(card.version, maxVersion) < 0) continue;
+    if (card.featuredFiveNames.length === 0) continue;
+
+    const kind: 'resonator' | 'weapon' =
+      card.category === 'character' ? 'resonator' : 'weapon';
+    const poolType: ConvenePoolType =
+      kind === 'resonator' ? 'featured-resonator' : 'featured-weapon';
+    const category: ConveneBannerCategory = poolType;
+    const nameMap =
+      kind === 'resonator' ? ctx.resonatorNameMap : ctx.weaponNameMap;
+    const rarityMap =
+      kind === 'resonator' ? ctx.resonatorRarity : ctx.weaponRarity;
+
+    const featuredFiveStarIds = resolveIds(
+      card.featuredFiveNames,
+      nameMap,
+      ctx.unmatched
+    ).filter((id) => rarityMap.get(id) === 5);
+    if (featuredFiveStarIds.length === 0) {
+      console.warn(
+        `[sync-convene] Prydwen banner "${card.name}" had no resolvable 5-star featured item; skipping.`
+      );
+      continue;
+    }
+    const featuredFourStarIds = resolveIds(
+      card.featuredFourNames,
+      nameMap,
+      ctx.unmatched
+    ).filter((id) => rarityMap.get(id) === 4);
+
+    const dedupeKey = `${poolType}|${featuredFiveStarIds[0]}|${card.startDate}`;
+    if (existingKeys.has(dedupeKey) || generatedKeys.has(dedupeKey)) continue;
+    generatedKeys.add(dedupeKey);
+
+    const catalogItem =
+      kind === 'resonator'
+        ? resonatorById.get(featuredFiveStarIds[0])
+        : weaponById.get(featuredFiveStarIds[0]);
+    const displayName = catalogItem?.name || card.name;
+    const fallbackImage =
+      kind === 'resonator'
+        ? resonatorById.get(featuredFiveStarIds[0])?.portraitUrl ||
+          resonatorById.get(featuredFiveStarIds[0])?.iconUrl ||
+          ''
+        : weaponById.get(featuredFiveStarIds[0])?.splashUrl ||
+          weaponById.get(featuredFiveStarIds[0])?.iconUrl ||
+          '';
+    const title =
+      kind === 'resonator'
+        ? `${displayName} Convene`
+        : `Absolute Pulsation: ${displayName}`;
+
+    const featuredFour = new Set(featuredFourStarIds);
+    const offRes = filterIds(
+      baseOffRes,
+      kind === 'resonator' ? featuredFour : new Set<string>(),
+      ctx.betaResonatorIds
+    );
+    const offWeapon = filterIds(
+      baseOffWeapon,
+      kind === 'weapon' ? featuredFour : new Set<string>(),
+      ctx.betaWeaponIds
+    );
+    const threeStarWeaponIds = filterIds(
+      baseThree,
+      new Set<string>(),
+      ctx.betaWeaponIds
+    );
+
+    const betaSet =
+      kind === 'resonator' ? ctx.betaResonatorIds : ctx.betaWeaponIds;
+    const isBeta = [...featuredFiveStarIds, ...featuredFourStarIds].some((id) =>
+      betaSet.has(id)
+    );
+
+    const rawId = `conv-${poolType}-${slugify(displayName)}-${card.startDate}`;
+    created.push({
+      id: uniqueId(rawId, usedIds),
+      title,
+      version: card.version,
+      phase: card.phaseHint,
+      startDate: card.startDate,
+      endDate: card.endDate,
+      category,
+      poolType,
+      isMultiChoice: false,
+      bannerImageUrl: card.imageUrl || fallbackImage,
+      featuredFiveStarIds,
+      featuredFiveStarKind: kind,
+      featuredFourStarIds,
+      featuredFourStarKind: kind,
+      standardFiveStarIds:
+        kind === 'resonator'
+          ? [...STANDARD_5_RESONATORS]
+          : [...STANDARD_5_WEAPONS],
+      offBannerFourStarResonatorIds: offRes,
+      offBannerFourStarWeaponIds: offWeapon,
+      threeStarWeaponIds,
+      ...(isBeta ? { isBeta: true } : {}),
+      sortOrder: 0,
+    });
+  }
+
+  created.sort(
+    (a, b) =>
+      compareDates(a.startDate, b.startDate) ||
+      compareVersions(a.version, b.version) ||
+      a.category.localeCompare(b.category) ||
+      a.id.localeCompare(b.id)
+  );
+  created.forEach((record, index) => {
+    record.sortOrder = maxSortOrder + index + 1;
+  });
+
+  const versionDates = new Map<string, string[]>();
+  for (const record of [...existing, ...created]) {
+    if (!record.startDate || !isNumericVersion(record.version)) continue;
+    const dates = versionDates.get(record.version) ?? [];
+    if (!dates.includes(record.startDate)) {
+      dates.push(record.startDate);
+      dates.sort();
+      versionDates.set(record.version, dates);
+    }
+  }
+  for (const record of created) {
+    const dates = versionDates.get(record.version) ?? [];
+    const idx = dates.indexOf(record.startDate);
+    if (idx >= 0) record.phase = idx + 1;
+  }
+
+  return created;
+}
+
 function buildStandardBanners(
   html: string,
   limited: LimitedResult,
@@ -1330,6 +1705,28 @@ async function main(): Promise<void> {
 
   const enriched = enrichRows(rows, wikitext);
   const limited = buildLimitedRecords(enriched, ctx);
+  try {
+    const prydwenHtml = await fetchPrydwenBannersHtml();
+    const prydwenRecords = buildPrydwenFallbackBanners(
+      limited.records,
+      prydwenHtml,
+      resonators,
+      weapons,
+      ctx
+    );
+    if (prydwenRecords.length > 0) {
+      limited.records.push(...prydwenRecords);
+      console.log(
+        `[sync-convene] Added ${prydwenRecords.length} latest/upcoming banners from Prydwen fallback.`
+      );
+    }
+  } catch (error) {
+    console.warn(
+      `[sync-convene] Prydwen banner fallback skipped: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
   const standard = buildStandardBanners(html, limited, ctx);
   const beta = buildBetaBanners(limited.records, resonators, weapons, limited, ctx);
 

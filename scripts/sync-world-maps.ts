@@ -1031,6 +1031,9 @@ async function syncAppsampleSupplementalMaps(
   const addedConfigs: WorldMapConfig[] = [];
 
   for (const entry of missingMaps) {
+    const safeMapId = entry.key.replace(/[^a-z0-9-]/g, '');
+    if (!safeMapId) continue;
+
     const mapRows =
       idxMid >= 0 ? rows.filter((row) => Number(row[idxMid]) === entry.mid) : [];
     const catMap = new Map<string, WorldMapCategory>();
@@ -1071,12 +1074,17 @@ async function syncAppsampleSupplementalMaps(
           isMain: rawType === 'z1' || rawType === 'z2',
         });
       }
+      const categoryGroup =
+        catMap.get(categoryId)?.group ??
+        inferCategoryGroup(title, false, 0, rawType, iconUrl);
 
       const markerId = String(row[idxId] ?? i);
       markers.push({
         id: `${entry.key}:${categoryId}:${markerId}`,
+        mapId: safeMapId,
         categoryId,
         title,
+        categoryGroup,
         iconUrl,
         lat: simple.lat,
         lng: simple.lng,
@@ -1084,9 +1092,6 @@ async function syncAppsampleSupplementalMaps(
         rawY: Math.round(lat * 1e6),
       });
     }
-
-    const safeMapId = entry.key.replace(/[^a-z0-9-]/g, '');
-    if (!safeMapId) continue;
 
     const bundle: WorldMapBundle = {
       mapId: safeMapId,
@@ -1134,6 +1139,55 @@ async function syncAppsampleSupplementalMaps(
   return addedConfigs;
 }
 
+function titleizeMapSlug(slug: string): string {
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+async function discoverDynamicMapSpecs(
+  dataChunkMap: ReadonlyMap<string, string>,
+  knownKeys: ReadonlySet<string>,
+  explorationCountries?: readonly ExplorationCountry[]
+): Promise<MapSeedSpec[]> {
+  const specs: MapSeedSpec[] = [];
+  for (const dataKey of dataChunkMap.keys()) {
+    if (knownKeys.has(dataKey)) continue;
+    const slug = dataKey.replace(/^map-/, '');
+    if (!slug || slug === 'marks') continue;
+    const route = `/map/${slug}`;
+    let name = titleizeMapSlug(slug);
+    try {
+      const html = await (await fetch(`https://wuthering.gg${route}`)).text();
+      const titleMatch = /<title>\s*([^<]+?)\s*<\/title>/i.exec(html);
+      if (titleMatch) {
+        const cleanTitle = titleMatch[1]
+          .replace(/\s+Map\s*-\s*Wuthering Waves.*$/i, '')
+          .trim();
+        if (cleanTitle) name = cleanTitle;
+      }
+    } catch {
+      // Keep the slug-derived name if the page title cannot be fetched.
+    }
+    specs.push({
+      id: slug,
+      name,
+      group: inferGroupFromCountries(name, explorationCountries),
+      route,
+      dataKey,
+      defaultTileUrl: `https://wuthering.gg/${slug}-tiles/{z}/{x}/{y}.png`,
+      defaultCenter: [-128, 128],
+      defaultZoom: 2,
+      defaultMinZoom: 1,
+      defaultMaxZoom: 6,
+      defaultCoords: { mapSize: 3400, mapStartX: 1700, mapStartY: 1700 },
+    });
+  }
+  return specs;
+}
+
 export async function syncWorldMaps(
   outDir: string,
   options?: { explorationCountries?: readonly ExplorationCountry[] }
@@ -1142,6 +1196,7 @@ export async function syncWorldMaps(
   await mkdir(mapsDir, { recursive: true });
 
   const configs: WorldMapConfig[] = [];
+  let activeSpecs: readonly MapSeedSpec[] = MAP_SPECS;
 
   try {
     // 1. Discover dynamic chunk map from wuthering.gg/map -> EV9lQdRD.js (or equivalent)
@@ -1164,22 +1219,29 @@ export async function syncWorldMaps(
 
     console.log(`[sync-maps] Discovered ${dataChunkMap.size} map marker bundles.`);
     const knownKeys = new Set(MAP_SPECS.map((s) => s.dataKey));
-    const unmappedKeys = [...dataChunkMap.keys()].filter((k) => !knownKeys.has(k));
-    if (unmappedKeys.length > 0) {
-      console.warn(
-        `[sync-maps] Unmapped wuthering.gg map bundle(s) detected: ${unmappedKeys.join(', ')}`
+    const dynamicSpecs = await discoverDynamicMapSpecs(
+      dataChunkMap,
+      knownKeys,
+      options?.explorationCountries
+    );
+    if (dynamicSpecs.length > 0) {
+      activeSpecs = [...MAP_SPECS, ...dynamicSpecs];
+      console.log(
+        `[sync-maps] Auto-discovered ${dynamicSpecs.length} new map(s): ${dynamicSpecs
+          .map((spec) => spec.id)
+          .join(', ')}`
       );
     }
 
-    for (const spec of MAP_SPECS) {
+    for (const spec of activeSpecs) {
       let tileUrl = spec.defaultTileUrl;
       let center = spec.defaultCenter;
       let zoom = spec.defaultZoom;
       let minZoom = spec.defaultMinZoom;
       let maxZoom = spec.defaultMaxZoom;
-      const coords = { ...spec.defaultCoords };
+      let coords = { ...spec.defaultCoords };
 
-      // Check live page config for updated tileUrl / coords
+      // Read live page config (tileUrl / center / zoom / coords) so new maps and patches sync without code edits.
       try {
         const pageHtml = await (await fetch(`https://wuthering.gg${spec.route}`)).text();
         const pageScripts = [
@@ -1208,6 +1270,18 @@ export async function syncWorldMaps(
               zoom = Number(zMatch[1]);
               minZoom = Number(zMatch[2]);
               maxZoom = Number(zMatch[3]);
+            }
+            const coordsMatch = js.match(
+              /coords:\{mapSize:([\d.]+),mapStartX:([-\d.]+),mapStartY:([-\d.]+)(?:,xOffset:([-\d.]+))?(?:,yOffset:([-\d.]+))?\}/
+            );
+            if (coordsMatch) {
+              coords = {
+                mapSize: Number(coordsMatch[1]),
+                mapStartX: Number(coordsMatch[2]),
+                mapStartY: Number(coordsMatch[3]),
+                ...(coordsMatch[4] ? { xOffset: Number(coordsMatch[4]) } : {}),
+                ...(coordsMatch[5] ? { yOffset: Number(coordsMatch[5]) } : {}),
+              };
             }
             break;
           }
@@ -1331,7 +1405,7 @@ export async function syncWorldMaps(
     }
   } catch (err) {
     console.warn('[sync-maps] Map sync fallback:', err);
-    for (const spec of MAP_SPECS) {
+    for (const spec of activeSpecs) {
       configs.push({
         id: spec.id,
         name: spec.name,
