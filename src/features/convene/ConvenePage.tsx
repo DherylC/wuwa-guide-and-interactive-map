@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowsClockwise, ClockCounterClockwise, Wallet } from '@phosphor-icons/react';
 import { CustomSelect, type SelectOption } from '../../components/ui/CustomSelect.tsx';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.tsx';
+import type { SyncStatusState } from '../../db/sync.ts';
 import { Type } from '../../styles/Type.ts';
 import type {
   ConveneMode,
@@ -29,10 +30,7 @@ import { useConveneStore } from './useConveneStore.ts';
 type LedgerTab = 'history' | 'inventory' | 'ledger';
 
 interface ConvenePageProps {
-  syncState?: {
-    status: 'syncing' | 'ready' | 'error';
-    error: string | null;
-  };
+  syncState?: SyncStatusState;
   onResync?: () => Promise<void>;
 }
 
